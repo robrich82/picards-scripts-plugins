@@ -341,6 +341,36 @@ def test_ruff_format_reports_findings_past_a_ruff_warning(in_repo):
     assert "example.py:4:9: B006" in finding
 
 
+def test_ruff_format_cuts_long_findings_at_a_line_and_says_so(in_repo):
+    path = in_repo / "example.py"
+    path.write_text("".join(f"def f{i}(x=[]):\n    return x\n" for i in range(60)))
+    result = run_after_edit("ruff_format.py", path)
+    assert result.returncode == 2
+    *findings, last = result.stderr.splitlines()
+    assert last == "... more left out: run `mise run lint` for the rest."
+    assert 10 < len(findings) < 60
+    assert all(" B006 " in line for line in findings)  # none cut mid-line
+    assert findings[0].endswith(
+        "example.py:1:10: B006 Do not use mutable data structures for argument defaults"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("a\n" * 4, "a\n" * 4),
+        (
+            "aaaa\nbb\nc\n",  # the second newline is the 8th character
+            "aaaa\nbb\n" + "... more left out: run `mise run lint` for the rest.\n",
+        ),
+        ("a" * 12, "a" * 8 + "... more left out: run `mise run lint` for the rest.\n"),
+    ],
+    ids=["fits", "whole-lines", "one-long-line"],
+)
+def test_ruff_format_head(text, shown):
+    assert load_hook("ruff_format.py").head(text, limit=8) == shown
+
+
 def test_ruff_format_reports_a_syntax_error(in_repo):
     path = in_repo / "broken.pyi"
     path.write_text("def f(:\n", encoding="utf-8")
@@ -466,11 +496,8 @@ def test_ruff_format_says_when_ruff_does_not_start(
     [
         ("--version", 1, "formatted"),
         ("format", 2, "formatted"),
-        (
-            "--fix",
-            3,
-            "import-sorted",
-        ),  # not "--no-fix": a list element, not a substring
+        # "--fix" and "--no-fix" are separate list elements, so each matches one step.
+        ("--fix", 3, "import-sorted"),
         ("--no-fix", 4, "lint-checked"),
     ],
 )

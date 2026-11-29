@@ -69,6 +69,15 @@ def ruff(uv, root, *args, timeout):
     )
 
 
+def head(text, limit=2000):
+    """The start of text, which the check orders by line: whole lines within limit, then a line
+    saying the rest was left out."""
+    if len(text) <= limit:
+        return text
+    cut = text.rfind("\n", 0, limit) + 1 or limit
+    return text[:cut] + "... more left out: run `mise run lint` for the rest.\n"
+
+
 def last_line(result):
     return ((result.stderr or result.stdout).strip().splitlines() or ["no output"])[-1]
 
@@ -105,8 +114,7 @@ def main():
             step = label  # for the except clauses below
             result = ruff(uv, root, *args, str(path), timeout=10)
             if result.returncode:
-                # The head: the check lists its findings by line.
-                sys.stderr.write((result.stdout + result.stderr)[:2000])
+                sys.stderr.write(head(result.stdout + result.stderr))
                 return 2  # PostToolUse: stderr goes back to Claude
     except subprocess.TimeoutExpired:
         return note(f"{path.name} was not {step}: Ruff timed out.")
