@@ -7,7 +7,7 @@ variables (F401, F841), which `mise run lint` still catches, and RUF100, which w
 every `# noqa: F401` unused. One hook runs all three steps, not
 one hook each: Claude Code runs a tool's hooks in parallel, so a separate check could read the file
 before the format wrote it. Ruff runs from the edited file's repo when _hook_common.trusted()
-allows it. When uv or Ruff can't run, Claude is told which step the file missed; only Ruff
+allows it. When uv or Ruff can't run, Claude is told the first step the file missed (the later ones don't run); only Ruff
 rejecting the file or finding a problem in it is reported as an error. Edits made through a shell
 command are not seen.
 """
@@ -21,8 +21,8 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import _hook_common as common
 
 # What the file missed when a step can't run, and the step's Ruff arguments. The check exits 1 with
-# its findings; --quiet drops Ruff's warnings, which would otherwise be all main() passes on, and
-# its hint to run --fix, which would delete the unused imports this check leaves alone.
+# its findings; --quiet drops Ruff's warnings, its error count and its hint to run --fix, which
+# would delete the unused imports this check leaves alone.
 STEPS = [
     ("formatted", ["format"]),
     ("import-sorted", ["check", "--fix", "--select", "I"]),
