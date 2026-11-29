@@ -1,7 +1,11 @@
-"""PostToolUse hook: ruff-format an edited .py file and sort its imports, with the repo's pinned Ruff.
+"""PostToolUse hook: ruff-format an edited .py file, sort its imports and report what `ruff check`
+finds, with the repo's pinned Ruff and its rules.
 
 Only import sorting is auto-fixed: a full `ruff check --fix` would delete an import added one edit
-before the code that uses it. Ruff runs from the edited file's repo when _hook_common.trusted()
+before the code that uses it. For the same reason the report leaves out unused imports and
+variables (F401, F841), which `mise run lint` still catches. One hook runs all three steps, not
+one hook each: Claude Code runs a tool's hooks in parallel, so a separate check could read the file
+before the format wrote it. Ruff runs from the edited file's repo when _hook_common.trusted()
 allows it. When uv or Ruff can't run, Claude is told the file went unformatted; only Ruff
 rejecting the file itself is reported as an error. Edits made through a shell command are not seen.
 """
@@ -13,6 +17,9 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import _hook_common as common
+
+# Exits 1 with the findings on stdout, which the loop in main() passes to Claude.
+LINT = ["check", "--no-fix", "--output-format", "concise", "--ignore", "F401,F841"]
 
 
 def repo_root(path):
@@ -73,23 +80,25 @@ def main():
         return note(
             f"{path.name} was not formatted: uv is not on PATH (`mise install`)."
         )
+    step = "formatted"
     try:
         # uv and Ruff both exit 2 on failure, so check Ruff starts before blaming the file.
-        # 30 + 10 + 10 + common.KILL_TIME, under the 60 in settings.json.
+        # 30 + 3 * 10 + common.KILL_TIME, under the 75 in settings.json.
         started = ruff(uv, root, "--version", timeout=30)
         if started.returncode:
             return note(
                 f"{path.name} was not formatted: Ruff didn't start ({last_line(started)})."
             )
-        for args in (["format"], ["check", "--fix", "--select", "I"]):
+        for args in (["format"], ["check", "--fix", "--select", "I"], LINT):
+            step = "lint-checked" if args is LINT else "formatted"
             result = ruff(uv, root, *args, str(path), timeout=10)
             if result.returncode:
                 sys.stderr.write((result.stderr or result.stdout)[-2000:])
                 return 2  # PostToolUse: stderr goes back to Claude
     except subprocess.TimeoutExpired:
-        return note(f"{path.name} was not formatted: Ruff timed out.")
+        return note(f"{path.name} was not {step}: Ruff timed out.")
     except OSError as error:
-        return note(f"{path.name} was not formatted: uv did not start ({error}).")
+        return note(f"{path.name} was not {step}: uv did not start ({error}).")
     return 0
 
 

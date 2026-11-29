@@ -307,6 +307,23 @@ def test_ruff_format_formats_and_sorts_imports_but_keeps_unused_ones(
     assert path.read_text(encoding="utf-8") == "import os\nimport sys\n\nx = [1, 2]\n"
 
 
+def test_ruff_format_reports_lint_findings_from_the_repo_s_rules(in_repo):
+    """B006 is only on through extend-select in pyproject.toml; F401 and F841 stay quiet."""
+    path = in_repo / "example.py"
+    path.write_text(
+        "import os\ndef f(x=[]):\n    y=1\n    return x\n", encoding="utf-8"
+    )
+    result = run_after_edit("ruff_format.py", path)
+    assert result.returncode == 2
+    assert "example.py:4:9: B006" in result.stderr
+    assert "F401" not in result.stderr
+    assert "F841" not in result.stderr
+    # Formatted before the check ran.
+    assert path.read_text(encoding="utf-8") == (
+        "import os\n\n\ndef f(x=[]):\n    y = 1\n    return x\n"
+    )
+
+
 def test_ruff_format_reports_a_syntax_error(in_repo):
     path = in_repo / "broken.pyi"
     path.write_text("def f(:\n", encoding="utf-8")
@@ -427,20 +444,30 @@ def test_ruff_format_says_when_ruff_does_not_start(
     assert [c[-1] for c in commands] == ["--version"]  # the file is never formatted
 
 
-def test_ruff_format_says_when_ruff_times_out(py_file_with_uv, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("slow", "runs", "step"),
+    [
+        ("--version", 1, "formatted"),
+        ("format", 2, "formatted"),
+        ("--no-fix", 4, "lint-checked"),
+    ],
+)
+def test_ruff_format_says_when_ruff_times_out(
+    py_file_with_uv, monkeypatch, capsys, slow, runs, step
+):
     path, commands = py_file_with_uv, []
 
-    def slow_format(args, **kwargs):
+    def slow_step(args, **kwargs):
         commands.append(args)
-        if "format" in args:
+        if slow in args:
             raise subprocess.TimeoutExpired(args, kwargs["timeout"])
         return subprocess.CompletedProcess(args, 0, "ruff 0.0.0\n", "")
 
-    monkeypatch.setattr(COMMON, "run", slow_format)
+    monkeypatch.setattr(COMMON, "run", slow_step)
     code, note = call_after_edit(monkeypatch, capsys, "ruff_format.py", path)
     assert code == 0
-    assert note == "example.py was not formatted: Ruff timed out."
-    assert len(commands) == 2  # --version, then format; the import sort never runs
+    assert note == f"example.py was not {step}: Ruff timed out."
+    assert len(commands) == runs  # no step after the slow one runs
 
 
 def test_ruff_format_says_when_uv_does_not_start(py_file_with_uv, monkeypatch, capsys):
