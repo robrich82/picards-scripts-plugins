@@ -308,20 +308,37 @@ def test_ruff_format_formats_and_sorts_imports_but_keeps_unused_ones(
 
 
 def test_ruff_format_reports_lint_findings_from_the_repo_s_rules(in_repo):
-    """B006 is only on through extend-select in pyproject.toml; F401 and F841 stay quiet."""
+    """UP040 needs the 3.12+ target that pyproject.toml's requires-python sets; Ruff's default
+    target doesn't flag it. Unused imports and variables, and their noqa comments, stay quiet."""
     path = in_repo / "example.py"
     path.write_text(
-        "import os\ndef f(x=[]):\n    y=1\n    return x\n", encoding="utf-8"
+        "import os\nimport sys  # noqa: F401\nfrom typing import TypeAlias\n"
+        "X: TypeAlias=int\ndef f():\n    y=1\n",
+        encoding="utf-8",
     )
     result = run_after_edit("ruff_format.py", path)
     assert result.returncode == 2
-    assert "example.py:4:9: B006" in result.stderr
-    assert "F401" not in result.stderr
-    assert "F841" not in result.stderr
+    [finding] = result.stderr.splitlines()
+    assert finding.endswith(
+        "example.py:5:1: UP040 Type alias `X` uses `TypeAlias` annotation instead of "
+        "the `type` keyword"
+    )
     # Formatted before the check ran.
     assert path.read_text(encoding="utf-8") == (
-        "import os\n\n\ndef f(x=[]):\n    y = 1\n    return x\n"
+        "import os\nimport sys  # noqa: F401\nfrom typing import TypeAlias\n\n"
+        "X: TypeAlias = int\n\n\ndef f():\n    y = 1\n"
     )
+
+
+def test_ruff_format_reports_findings_past_a_ruff_warning(in_repo):
+    """Ruff warns on stderr about a bad noqa; the findings on stdout must still reach Claude,
+    without the hint to run --fix."""
+    path = in_repo / "example.py"
+    path.write_text("x = 1  # noqa: bogus junk\n\n\ndef f(x=[]):\n    return x\n")
+    result = run_after_edit("ruff_format.py", path)
+    assert result.returncode == 2
+    [finding] = result.stderr.splitlines()
+    assert "example.py:4:9: B006" in finding
 
 
 def test_ruff_format_reports_a_syntax_error(in_repo):
@@ -449,6 +466,11 @@ def test_ruff_format_says_when_ruff_does_not_start(
     [
         ("--version", 1, "formatted"),
         ("format", 2, "formatted"),
+        (
+            "--fix",
+            3,
+            "import-sorted",
+        ),  # not "--no-fix": a list element, not a substring
         ("--no-fix", 4, "lint-checked"),
     ],
 )
@@ -470,15 +492,22 @@ def test_ruff_format_says_when_ruff_times_out(
     assert len(commands) == runs  # no step after the slow one runs
 
 
-def test_ruff_format_says_when_uv_does_not_start(py_file_with_uv, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("failing", "step"), [("--version", "formatted"), ("--no-fix", "lint-checked")]
+)
+def test_ruff_format_says_when_uv_does_not_start(
+    py_file_with_uv, monkeypatch, capsys, failing, step
+):
     def cannot_start(args, **kwargs):
-        raise OSError("[WinError 193] %1 is not a valid Win32 application")
+        if failing in args:
+            raise OSError("[WinError 193] %1 is not a valid Win32 application")
+        return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(COMMON, "run", cannot_start)
     code, note = call_after_edit(monkeypatch, capsys, "ruff_format.py", py_file_with_uv)
     assert code == 0
     assert note == (
-        "example.py was not formatted: uv did not start "
+        f"example.py was not {step}: uv did not start "
         "([WinError 193] %1 is not a valid Win32 application)."
     )
 

@@ -3,11 +3,13 @@ finds, with the repo's pinned Ruff and its rules.
 
 Only import sorting is auto-fixed: a full `ruff check --fix` would delete an import added one edit
 before the code that uses it. For the same reason the report leaves out unused imports and
-variables (F401, F841), which `mise run lint` still catches. One hook runs all three steps, not
+variables (F401, F841), which `mise run lint` still catches, and RUF100, which would then call
+every `# noqa: F401` unused. One hook runs all three steps, not
 one hook each: Claude Code runs a tool's hooks in parallel, so a separate check could read the file
 before the format wrote it. Ruff runs from the edited file's repo when _hook_common.trusted()
-allows it. When uv or Ruff can't run, Claude is told the file went unformatted; only Ruff
-rejecting the file itself is reported as an error. Edits made through a shell command are not seen.
+allows it. When uv or Ruff can't run, Claude is told which step the file missed; only Ruff
+rejecting the file or finding a problem in it is reported as an error. Edits made through a shell
+command are not seen.
 """
 
 import json
@@ -18,8 +20,18 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
 import _hook_common as common
 
-# Exits 1 with the findings on stdout, which the loop in main() passes to Claude.
-LINT = ["check", "--no-fix", "--output-format", "concise", "--ignore", "F401,F841"]
+# What the file missed when a step can't run, and the step's Ruff arguments. The check exits 1 with
+# its findings; --quiet drops Ruff's warnings, which would otherwise be all main() passes on, and
+# its hint to run --fix, which would delete the unused imports this check leaves alone.
+STEPS = [
+    ("formatted", ["format"]),
+    ("import-sorted", ["check", "--fix", "--select", "I"]),
+    (
+        "lint-checked",
+        ["check", "--no-fix", "--quiet", "--output-format", "concise"]
+        + ["--ignore", "F401,F841,RUF100"],
+    ),
+]
 
 
 def repo_root(path):
@@ -89,11 +101,11 @@ def main():
             return note(
                 f"{path.name} was not formatted: Ruff didn't start ({last_line(started)})."
             )
-        for args in (["format"], ["check", "--fix", "--select", "I"], LINT):
-            step = "lint-checked" if args is LINT else "formatted"
+        for step, args in STEPS:
             result = ruff(uv, root, *args, str(path), timeout=10)
             if result.returncode:
-                sys.stderr.write((result.stderr or result.stdout)[-2000:])
+                # The head: the check lists its findings by line.
+                sys.stderr.write((result.stdout + result.stderr)[:2000])
                 return 2  # PostToolUse: stderr goes back to Claude
     except subprocess.TimeoutExpired:
         return note(f"{path.name} was not {step}: Ruff timed out.")
