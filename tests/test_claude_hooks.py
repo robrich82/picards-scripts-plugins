@@ -881,7 +881,7 @@ def settings_hooks():
     """(event, matcher, hook) for every hook in .claude/settings.json."""
     settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
     return [
-        (event, group["matcher"], hook)
+        (event, group.get("matcher", ""), hook)
         for event, groups in settings["hooks"].items()
         for group in groups
         for hook in group["hooks"]
@@ -925,6 +925,7 @@ def test_settings_wire_up_every_hook_script():
         "NotebookEdit",
     }
     assert wired["guards.py"] == ("PreToolUse", shells_and_edits)
+    assert wired["behaviour_docs.py"] == ("Stop", {""})
 
 
 def test_settings_command_runs_the_guard():
@@ -1208,4 +1209,170 @@ def test_guards_allow_other_edits(path):
 )
 def test_guards_ignore_bad_input(stdin):
     result = run_hook("guards.py", stdin)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+
+
+def prompt(text="go"):
+    return {"type": "user", "message": {"role": "user", "content": text}}
+
+
+def edit(*paths, tool="Edit"):
+    """An assistant message calling an edit tool on each path."""
+    calls = [
+        {"type": "tool_use", "name": tool, "input": {"file_path": str(p)}}
+        for p in paths
+    ]
+    return {"type": "assistant", "message": {"role": "assistant", "content": calls}}
+
+
+def tool_result():
+    content = [{"type": "tool_result", "tool_use_id": "x", "content": "ok"}]
+    return {"type": "user", "message": {"role": "user", "content": content}}
+
+
+def stop(tmp_path, *entries, active=False, lines=()):
+    """Run behaviour_docs.py on a transcript of these entries. Returns its reason or None."""
+    transcript = tmp_path / "transcript.jsonl"
+    text = [json.dumps(e) for e in entries] + list(lines)
+    transcript.write_text("\n".join(text) + "\n", encoding="utf-8")
+    payload = {
+        "hook_event_name": "Stop",
+        "transcript_path": str(transcript),
+        "stop_hook_active": active,
+    }
+    result = run_hook("behaviour_docs.py", json.dumps(payload))
+    assert (result.returncode, result.stderr) == (0, "")
+    if not result.stdout:
+        return None
+    output = json.loads(result.stdout)
+    assert output["decision"] == "block"
+    return output["reason"]
+
+
+SCRIPT = Path("tagger-scripts", "01-x.ptsp")
+PLUGIN = Path("plugins", "my-plugin", "__init__.py")
+MANIFEST = Path("plugins", "my-plugin", "MANIFEST.toml")
+
+
+def test_behaviour_docs_blocks_a_script_change_without_readme(bare_repo, tmp_path):
+    reason = stop(tmp_path, prompt(), edit(bare_repo / SCRIPT), tool_result())
+    assert reason.startswith(
+        f"This turn changed tagger-scripts/01-x.ptsp in {bare_repo}"
+    )
+    assert "If the behaviour changed, update them now" in reason
+
+
+@pytest.mark.parametrize(
+    ("changed", "docs"),
+    [
+        (SCRIPT, "README.md"),
+        (PLUGIN, "README.md"),
+        (PLUGIN, MANIFEST),
+        (Path("tagger-scripts", "01-X.PTSP"), "README.md"),
+    ],
+)
+def test_behaviour_docs_pass_a_change_with_its_docs(bare_repo, tmp_path, changed, docs):
+    assert stop(tmp_path, prompt(), edit(bare_repo / changed, bare_repo / docs)) is None
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        PLUGIN,
+        Path("plugins", "my-plugin", "sub", "helper.py"),
+        Path("tagger-scripts", "02-y.PTSP"),
+    ],
+)
+def test_behaviour_docs_block_without_the_docs(bare_repo, tmp_path, changed):
+    reason = stop(tmp_path, prompt(), edit(bare_repo / changed, tool="MultiEdit"))
+    assert changed.as_posix() in reason
+
+
+def test_behaviour_docs_need_the_changed_plugin_s_own_manifest(bare_repo, tmp_path):
+    other = Path("plugins", "other", "MANIFEST.toml")
+    reason = stop(tmp_path, prompt(), edit(bare_repo / PLUGIN, bare_repo / other))
+    assert "plugins/my-plugin/__init__.py" in reason
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        MANIFEST,
+        Path("plugins", "README.md"),
+        Path("plugins", "my-plugin", "notes.txt"),
+        Path("tagger-scripts", "sub", "x.ptsp"),
+        Path("tagger-scripts", "notes.md"),
+        Path("tests", "test_tagger_scripts.py"),
+        Path("tools", "install.py"),
+    ],
+)
+def test_behaviour_docs_ignore_other_files(bare_repo, tmp_path, changed):
+    assert stop(tmp_path, prompt(), edit(bare_repo / changed, tool="Write")) is None
+
+
+def test_behaviour_docs_judge_each_worktree_on_its_own(project, tmp_path):
+    entries = [prompt(), edit(project / "wt" / SCRIPT, project / "main" / "README.md")]
+    reason = stop(tmp_path, *entries)
+    assert f"tagger-scripts/01-x.ptsp in {project / 'wt'}" in reason
+    assert str(project / "main") not in reason
+
+
+def test_behaviour_docs_read_only_this_turn(bare_repo, tmp_path):
+    """Edits before the user's last prompt are an earlier turn's; tool results and messages
+    Claude Code adds don't start a turn."""
+    meta = dict(prompt("<system-reminder>"), isMeta=True)
+    listed = prompt([{"type": "text", "text": "and now?"}])
+    readme = edit(bare_repo / "README.md")
+    script = edit(bare_repo / SCRIPT)
+    assert stop(tmp_path, readme, prompt(), script) is not None
+    assert stop(tmp_path, script, prompt(), readme) is None
+    assert stop(tmp_path, script, listed) is None
+    assert stop(tmp_path, readme, tool_result(), meta, script) is None
+
+
+def test_behaviour_docs_let_claude_stop_after_one_reminder(bare_repo, tmp_path):
+    assert stop(tmp_path, prompt(), edit(bare_repo / SCRIPT), active=True) is None
+
+
+def test_behaviour_docs_ignore_files_outside_a_repo(tmp_path):
+    assert stop(tmp_path, prompt(), edit(tmp_path / SCRIPT)) is None
+
+
+def test_behaviour_docs_skip_what_they_cannot_read(bare_repo, tmp_path):
+    odd = [
+        {"type": "assistant", "message": {"content": "text"}},
+        {"type": "assistant", "message": None},
+        {"type": "assistant", "message": {"content": ["x", {"type": "text"}]}},
+        {"type": "assistant", "message": {"content": [{"type": "tool_use"}]}},
+        edit(None),
+        {"type": "user", "message": {"content": None}},
+        ["not", "an", "entry"],
+    ]
+    bad_path = {
+        "type": "assistant",
+        "message": {
+            "content": [
+                {"type": "tool_use", "name": "Edit", "input": {"file_path": "\0"}}
+            ]
+        },
+    }
+    lines = ["not json", "{"]
+    reason = stop(
+        tmp_path, prompt(), *odd, bad_path, edit(bare_repo / SCRIPT), lines=lines
+    )
+    assert reason.startswith("This turn changed tagger-scripts/01-x.ptsp")
+
+
+@pytest.mark.parametrize(
+    "stdin",
+    [
+        "not json",
+        "[]",
+        "{}",
+        '{"transcript_path": null}',
+        '{"transcript_path": "/no/such/transcript.jsonl"}',
+    ],
+)
+def test_behaviour_docs_ignore_bad_input(stdin):
+    result = run_hook("behaviour_docs.py", stdin)
     assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
