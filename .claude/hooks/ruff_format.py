@@ -101,7 +101,8 @@ def main():
             return note(
                 f"{path.name} was not formatted: Ruff didn't start ({last_line(started)})."
             )
-        for step, args in STEPS:
+        for label, args in STEPS:
+            step = label  # for the except clauses below
             result = ruff(uv, root, *args, str(path), timeout=10)
             if result.returncode:
                 # The head: the check lists its findings by line.
