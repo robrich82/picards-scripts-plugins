@@ -84,10 +84,9 @@ def undocumented(paths):
     """{root: [changed behaviour file, ...]} for each root whose docs this turn left alone."""
     changed = {}
     for file_path in paths:
-        try:
-            path = Path(file_path).resolve()
-        except (OSError, ValueError):
+        if "\0" in file_path:  # resolve() raises on it on POSIX, but not on Windows
             continue
+        path = Path(file_path).resolve()
         root = repo_root(path)
         if root is not None:
             changed.setdefault(root, set()).add(path.relative_to(root).parts)

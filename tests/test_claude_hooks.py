@@ -1344,7 +1344,18 @@ def test_behaviour_docs_skip_what_they_cannot_read(bare_repo, tmp_path):
         {"type": "assistant", "message": None},
         {"type": "assistant", "message": {"content": ["x", {"type": "text"}]}},
         {"type": "assistant", "message": {"content": [{"type": "tool_use"}]}},
-        edit(None),
+        {
+            "type": "assistant",
+            "message": {
+                "content": [
+                    {"type": "tool_use", "name": "Edit", "input": {"file_path": 5}}
+                ]
+            },
+        },
+        {
+            "type": "assistant",
+            "message": {"content": [{"type": "tool_use", "name": "Edit"}]},
+        },
         {"type": "user", "message": {"content": None}},
         ["not", "an", "entry"],
     ]
