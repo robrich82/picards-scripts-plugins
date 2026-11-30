@@ -1310,6 +1310,26 @@ def test_behaviour_docs_ignore_other_files(bare_repo, tmp_path, changed):
     assert stop(tmp_path, prompt(), edit(bare_repo / changed, tool="Write")) is None
 
 
+def test_behaviour_docs_count_only_edit_tools(bare_repo, tmp_path):
+    read_script = edit(bare_repo / SCRIPT, tool="Read")
+    read_readme = edit(bare_repo / "README.md", tool="Read")
+    assert stop(tmp_path, prompt(), read_script) is None  # a read changes nothing
+    assert stop(tmp_path, prompt(), edit(bare_repo / SCRIPT), read_readme) is not None
+
+
+@pytest.mark.parametrize(
+    "nested",
+    [
+        Path("plugins", "README.md"),
+        Path("plugins", "my-plugin", "README.md"),
+        Path("tagger-scripts", "README.md"),
+    ],
+)
+def test_behaviour_docs_need_the_root_readme(bare_repo, tmp_path, nested):
+    for changed in (SCRIPT, PLUGIN):
+        assert stop(tmp_path, prompt(), edit(bare_repo / changed, bare_repo / nested))
+
+
 def test_behaviour_docs_judge_each_worktree_on_its_own(project, tmp_path):
     entries = [prompt(), edit(project / "wt" / SCRIPT, project / "main" / "README.md")]
     reason = stop(tmp_path, *entries)

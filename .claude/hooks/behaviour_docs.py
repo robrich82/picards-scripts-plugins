@@ -5,8 +5,8 @@ CLAUDE.md asks for the README tables and, for a plugin, MANIFEST.toml's long_des
 in the same change as the behaviour. The hook reads this turn's Edit, Write and MultiEdit calls
 from the transcript, since the last prompt the user typed. For each repo root they touched (a
 folder holding tools/run_tests.py, so each worktree is judged on its own), a changed
-tagger-scripts/*.ptsp needs README.md edited too, and a changed file under plugins/<id>/ needs
-README.md or plugins/<id>/MANIFEST.toml. If one doesn't, the hook blocks the stop once, naming the
+tagger-scripts/*.ptsp needs README.md edited too, and a changed .py file under plugins/<id>/ needs
+README.md or plugins/<id>/MANIFEST.toml. Only the root README.md counts. If one doesn't, the hook blocks the stop once, naming the
 files; when Claude continues because of it (stop_hook_active), the next stop goes through, so
 Claude can answer that the behaviour didn't change.
 
