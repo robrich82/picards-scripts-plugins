@@ -24,7 +24,8 @@ exclude-newer = "1 day"
 per-file-target-version = { "tools/run_tests.py" = "py39", "tools/install.py" = "py39", "tools/ci_changes.py" = "py39", "tools/release_plugin.py" = "py311", ".claude/hooks/*.py" = "py39", "plugins/**" = "py310" }
 
 [tool.ruff.lint]
-extend-select = ["I", "UP", "B"]
+# FA102: an `X | Y` annotation in a file whose target predates 3.10, without `from __future__ import annotations`.
+extend-select = ["I", "UP", "B", "FA102"]
 
 [tool.ruff.lint.per-file-ignores]
 "plugins/*/__init__.py" = ["N999"]  # the folder name is the plugin's install path
