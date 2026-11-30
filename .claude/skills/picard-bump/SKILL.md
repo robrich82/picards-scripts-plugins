@@ -19,7 +19,7 @@ gh pr view <N> -R robrich82/picards-scripts-plugins --json headRefName,baseRefNa
 
 Name the repo with `-R` in every gh call: `.picard/src` is a metabrainz/picard clone (CLAUDE.md). Check out the head branch in a worktree as the global instructions describe: from the main checkout, `git fetch origin`, then `git worktree add ~/code/worktrees/picards-scripts-plugins/<headRefName> <headRefName>`, then `uv sync --frozen`. Work there from now on.
 
-`OLD` is `PICARD_REF` on the base (`git show origin/<baseRefName>:tools/run_tests.py`), `NEW` is `PICARD_REF` in the worktree's `tools/run_tests.py`. If the PR changes more than `tools/run_tests.py` and the README lines Renovate rewrites (`renovate.json`'s `customManagers`), review those changes too.
+`OLD` is `PICARD_REF` on the base (`git show origin/<baseRefName>:tools/run_tests.py | grep PICARD_REF`), `NEW` is `PICARD_REF` in the worktree's `tools/run_tests.py`. If the PR changes more than `tools/run_tests.py` and the README lines Renovate rewrites (`renovate.json`'s `customManagers`), review those changes too.
 
 ## 2. Run the suite at the new release
 
@@ -29,7 +29,7 @@ mise run lint
 mise run typecheck
 ```
 
-`run_tests.py` re-clones `.picard/src` at `NEW` because `.picard/REF` no longer matches. Keep any failure's output for the report. Don't fix anything in this pass.
+The new worktree has no `.picard/`, so `run_tests.py` clones `.picard/src` at `NEW` and builds its venv, which takes a few minutes and needs the network. Keep any failure's output for the report. Don't fix anything in this pass.
 
 ## 3. Diff what the repo relies on
 
@@ -54,7 +54,7 @@ Then read the diff of each file the stat lists. Look for:
 
 Dispatch, in parallel, with the PR's base branch as the base ref:
 
-- `instruction-drift-reviewer`: say it is a `PICARD_REF` bump from `OLD` to `NEW`. Its steps already cover checking every Picard claim against `.picard/src`.
+- `instruction-drift-reviewer`: say it is a `PICARD_REF` bump from `OLD` to `NEW`. Its steps already cover checking every Picard claim against `.picard/src`. Expect it to flag text that names `OLD`, such as the `picard-plugin` skill's "(3.10 at `release-…`)": Renovate rewrites only the lines in `renovate.json`'s `customManagers`.
 - `behaviour-docs-reviewer`, only when step 2 failed or step 3 found a change in behaviour the plugin or a script uses.
 
 Settle each finding against `.picard/src` yourself before reporting it.
