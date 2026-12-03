@@ -1,6 +1,6 @@
 # picards-scripts-plugins
 
-My tagger scripts and plugin for [MusicBrainz Picard](https://picard.musicbrainz.org/) 3, tested against Picard 3.0.5.
+My tagger scripts and plugin for [MusicBrainz Picard](https://picard.musicbrainz.org/) 3, tested against Picard 3.0.6.
 
 ## Tagger scripts
 
@@ -56,7 +56,7 @@ The tests run every script, in file order, through Picard's real script parser o
 python tools/run_tests.py
 ```
 
-The first run downloads Picard's source (`release-3.0.5`) and builds a venv for it on the Python that `requires-python` in `pyproject.toml` pins, both in the git-ignored `.picard/`. Extra arguments go to pytest, e.g. `python tools/run_tests.py -k CV` (or `mise run test -k CV`). On headless Linux, Qt also needs `libgl1 libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libglib2.0-0` (Debian/Ubuntu names).
+The first run downloads Picard's source (`release-3.0.6`) and builds a venv for it on the Python that `requires-python` in `pyproject.toml` pins, both in the git-ignored `.picard/`. Extra arguments go to pytest, e.g. `python tools/run_tests.py -k CV` (or `mise run test -k CV`). On headless Linux, Qt also needs `libgl1 libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libglib2.0-0` (Debian/Ubuntu names).
 
 `python tools/run_tests.py --coverage` also measures line and branch coverage of `tools/`, `plugins/` and `.claude/hooks/`, prints the report, and fails if any of it is uncovered (`fail_under` in `pyproject.toml`), so with only some tests selected it always fails. It is roughly three times slower.
 
