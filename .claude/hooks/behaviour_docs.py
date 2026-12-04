@@ -3,8 +3,8 @@ the plugin's code but not the docs that describe it.
 
 CLAUDE.md asks for the README tables and, for a plugin, MANIFEST.toml's long_description to change
 in the same change as the behaviour. The hook reads this turn's Edit, Write and MultiEdit calls
-from the transcript (since the last prompt the user typed, or message from a background task or
-another agent), leaving out calls whose result was an error. For each repo root they touched (a folder holding
+from the transcript since the last Stop's hooks ran or the turn began (a prompt the user typed, or
+a message from a background task or another agent), leaving out calls whose result was an error. For each repo root they touched (a folder holding
 tools/run_tests.py, so each worktree is judged on its own), a changed tagger-scripts/*.ptsp needs
 README.md edited too, and a changed .py file under plugins/<id>/ needs README.md or
 plugins/<id>/MANIFEST.toml. Only the root README.md counts. If a root's docs weren't edited, the
@@ -13,8 +13,9 @@ hook blocks the stop once, naming the files; when Claude continues because of it
 change.
 
 Docs edited in an earlier turn, or in a shell command, don't count. Edits made in a shell command,
-or by a subagent (its calls are in its own transcript), aren't seen at all. An unreadable
-transcript, or a line it can't parse, is skipped.
+or by a subagent (its calls are in its own transcript), aren't seen at all, and neither are those
+of a turn that ended with no Stop (interrupted, or cut off by an API error) once the next one
+begins. An unreadable transcript, or a line it can't parse, is skipped.
 """
 
 import json
@@ -90,8 +91,13 @@ def failed_calls(entry):
             yield item.get("tool_use_id")
 
 
+def ran_stop_hooks(entry):
+    """The summary Claude Code writes once a Stop's hooks have run: what came before was judged."""
+    return entry.get("type") == "system" and entry.get("subtype") == "stop_hook_summary"
+
+
 def turn_edits(transcript):
-    """The files the Edit tools changed since the turn began (see is_prompt)."""
+    """The files the Edit tools changed since the last Stop's hooks ran or the turn began."""
     edits = {}
     with open(transcript, encoding="utf-8", errors="replace") as lines:
         for line in lines:
@@ -101,7 +107,7 @@ def turn_edits(transcript):
                 continue
             if not isinstance(entry, dict):
                 continue
-            if is_prompt(entry):
+            if ran_stop_hooks(entry) or is_prompt(entry):
                 edits = {}
             edits.update(edited_paths(entry))
             for tool_id in failed_calls(entry):

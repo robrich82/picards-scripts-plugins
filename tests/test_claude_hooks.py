@@ -1243,7 +1243,10 @@ def stop(tmp_path, *entries, active=False, lines=()):
     """Run behaviour_docs.py on a transcript of these entries. Returns its reason or None."""
     transcript = tmp_path / "transcript.jsonl"
     text = [json.dumps(e) for e in entries] + list(lines)
-    transcript.write_text("\n".join(text) + "\n", encoding="utf-8")
+    # surrogateescape lets a line carry bytes that aren't UTF-8: "\udcff" is written as 0xff.
+    transcript.write_text(
+        "\n".join(text) + "\n", encoding="utf-8", errors="surrogateescape"
+    )
     payload = {
         "hook_event_name": "Stop",
         "transcript_path": str(transcript),
@@ -1352,8 +1355,9 @@ def test_behaviour_docs_skip_failed_edits(bare_repo, tmp_path):
     assert stop(tmp_path, prompt(), script, tool_result("s", error=True)) is None
     assert stop(tmp_path, prompt(), script, readme, tool_result("r", error=True))
     assert stop(tmp_path, prompt(), script, readme, tool_result("r")) is None
-    # Another tool's failure matches no edit.
+    # Another tool's failure matches no edit, nor does one with an id that isn't a string.
     assert stop(tmp_path, prompt(), script, tool_result("bash", error=True))
+    assert stop(tmp_path, prompt(), script, tool_result(["s"], error=True))
 
 
 def test_behaviour_docs_count_only_edit_tools(bare_repo, tmp_path):
@@ -1394,6 +1398,16 @@ def test_behaviour_docs_read_only_this_turn(bare_repo, tmp_path):
     assert stop(tmp_path, script, prompt(), readme) is None
     assert stop(tmp_path, script, listed) is None
     assert stop(tmp_path, readme, tool_result(), meta, script) is None
+
+
+def test_behaviour_docs_judge_only_edits_since_the_last_stop(bare_repo, tmp_path):
+    """Edits before a Stop whose hooks ran were judged there, even when the next turn starts
+    with a message that isn't a prompt, such as a /loop wakeup."""
+    ran = {"type": "system", "subtype": "stop_hook_summary"}
+    wakeup = dict(prompt("/loop"), isMeta=True, turnOrigin="scheduled")
+    script = edit(bare_repo / SCRIPT)
+    assert stop(tmp_path, prompt(), script, ran, wakeup) is None
+    assert stop(tmp_path, prompt(), ran, wakeup, script) is not None
 
 
 @pytest.mark.parametrize(
@@ -1452,6 +1466,8 @@ def test_behaviour_docs_ignore_files_outside_a_repo(tmp_path):
 
 def test_behaviour_docs_skip_what_they_cannot_read(bare_repo, tmp_path):
     odd = [
+        # A prompt, oddly, so first: anything after it must survive to the verdict.
+        {"type": "user", "message": {"content": ["x", 5, None]}},
         {"type": "assistant", "message": {"content": "text"}},
         {"type": "assistant", "message": None},
         {"type": "assistant", "message": {"content": ["x", {"type": "text"}]}},
@@ -1471,7 +1487,6 @@ def test_behaviour_docs_skip_what_they_cannot_read(bare_repo, tmp_path):
         {"type": "user", "message": {"content": None}},
         {"type": "user", "message": "text"},
         {"type": "assistant", "message": [1]},
-        {"type": "user", "message": {"content": ["x", 5, None]}},  # a prompt, oddly
         tool_result(None, error=True),
         tool_result(["a"], error=True),
         ["not", "an", "entry"],
@@ -1484,7 +1499,7 @@ def test_behaviour_docs_skip_what_they_cannot_read(bare_repo, tmp_path):
             ]
         },
     }
-    lines = ["not json", "{"]
+    lines = ["not json", "{", '{"bad": "\udcff"}']
     reason = stop(
         tmp_path, prompt(), *odd, bad_path, edit(bare_repo / SCRIPT), lines=lines
     )
