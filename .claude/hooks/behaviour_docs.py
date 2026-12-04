@@ -14,9 +14,9 @@ the behaviour didn't change.
 
 Docs edited in an earlier turn, or in a shell command, don't count. Edits made in a shell command,
 or by a subagent (its calls are in its own transcript), aren't seen at all, and neither are those
-of a turn that ended with no Stop (interrupted, or cut off by an API error) once a prompt starts
-the next one (a usage-limit or /loop resume carries them on). An unreadable transcript, or a line
-it can't parse, is skipped.
+of a turn that ended with no Stop (interrupted, or cut off by an API error) once a prompt or
+message starts the next one (a usage-limit resume or /loop wakeup carries them on). An unreadable
+transcript, or a line it can't parse, is skipped.
 """
 
 import json
