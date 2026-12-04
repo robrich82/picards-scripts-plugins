@@ -1466,8 +1466,9 @@ def test_behaviour_docs_ignore_files_outside_a_repo(tmp_path):
 
 def test_behaviour_docs_skip_what_they_cannot_read(bare_repo, tmp_path):
     odd = [
-        # A prompt, oddly, so first: anything after it must survive to the verdict.
+        # A prompt, oddly, so first: the edit after it must survive to the verdict.
         {"type": "user", "message": {"content": ["x", 5, None]}},
+        edit(bare_repo / SCRIPT),
         {"type": "assistant", "message": {"content": "text"}},
         {"type": "assistant", "message": None},
         {"type": "assistant", "message": {"content": ["x", {"type": "text"}]}},
@@ -1500,9 +1501,7 @@ def test_behaviour_docs_skip_what_they_cannot_read(bare_repo, tmp_path):
         },
     }
     lines = ["not json", "{", '{"bad": "\udcff"}']
-    reason = stop(
-        tmp_path, prompt(), *odd, bad_path, edit(bare_repo / SCRIPT), lines=lines
-    )
+    reason = stop(tmp_path, prompt(), *odd, bad_path, lines=lines)
     assert reason.startswith("This turn changed tagger-scripts/01-x.ptsp")
 
 
