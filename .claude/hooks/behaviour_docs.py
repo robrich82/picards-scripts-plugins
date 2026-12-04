@@ -3,7 +3,8 @@ the plugin's code but not the docs that describe it.
 
 CLAUDE.md asks for the README tables and, for a plugin, MANIFEST.toml's long_description to change
 in the same change as the behaviour. The hook reads this turn's Edit, Write and MultiEdit calls
-from the transcript, since the last prompt the user typed. For each repo root they touched (a
+from the transcript, since the last prompt the user typed, leaving out calls whose result was an
+error. For each repo root they touched (a
 folder holding tools/run_tests.py, so each worktree is judged on its own), a changed
 tagger-scripts/*.ptsp needs README.md edited too, and a changed .py file under plugins/<id>/ needs
 README.md or plugins/<id>/MANIFEST.toml. Only the root README.md counts. If a root's docs weren't
@@ -11,8 +12,8 @@ edited, the hook blocks the stop once, naming the files; when Claude continues b
 (stop_hook_active), the next stop goes through, so Claude can answer that the behaviour didn't
 change.
 
-Docs edited in an earlier turn, or in a shell command, don't count, and edits made in a shell
-command aren't seen at all. An unreadable transcript, or a line it can't parse, is skipped.
+Docs edited in an earlier turn, or in a shell command, don't count. Edits made in a shell command,
+or by a subagent (its calls are in its own transcript), aren't seen at all. An unreadable transcript, or a line it can't parse, is skipped.
 """
 
 import json
@@ -38,11 +39,20 @@ def hook_input():
     return data if isinstance(data, dict) else None
 
 
+def content_of(entry, kind):
+    message = entry.get("message") if entry.get("type") == kind else None
+    return message.get("content") if isinstance(message, dict) else None
+
+
 def is_prompt(entry):
-    """A message the user typed, not a tool result or a message Claude Code added."""
-    if entry.get("type") != "user" or entry.get("isMeta"):
+    """A message the user typed: not a tool result, a compaction summary or a background
+    task's notification, which can all arrive in the middle of a task."""
+    content = content_of(entry, "user")
+    if entry.get("isMeta") or entry.get("isCompactSummary"):
         return False
-    content = (entry.get("message") or {}).get("content")
+    origin = entry.get("origin")
+    if isinstance(origin, dict) and origin.get("kind") != "human":
+        return False  # older transcripts have no origin
     if isinstance(content, str):
         return True
     return isinstance(content, list) and not any(
@@ -51,9 +61,8 @@ def is_prompt(entry):
 
 
 def edited_paths(entry):
-    if entry.get("type") != "assistant":
-        return
-    content = (entry.get("message") or {}).get("content")
+    """(tool_use id, file_path) for each Edit tool call in an assistant message."""
+    content = content_of(entry, "assistant")
     for item in content if isinstance(content, list) else []:
         if not isinstance(item, dict) or item.get("type") != "tool_use":
             continue
@@ -61,12 +70,21 @@ def edited_paths(entry):
         if item.get("name") in EDIT_TOOLS and isinstance(tool_input, dict):
             file_path = tool_input.get("file_path")
             if isinstance(file_path, str):
-                yield file_path
+                tool_id = item.get("id")
+                yield (tool_id if isinstance(tool_id, str) else object()), file_path
+
+
+def failed_calls(entry):
+    """The tool_use ids whose results were errors: a failed, denied or refused edit."""
+    content = content_of(entry, "user")
+    for item in content if isinstance(content, list) else []:
+        if isinstance(item, dict) and item.get("is_error") is True:
+            yield item.get("tool_use_id")
 
 
 def turn_edits(transcript):
     """The files the Edit tools changed since the user's last prompt."""
-    edits = []
+    edits = {}
     with open(transcript, encoding="utf-8", errors="replace") as lines:
         for line in lines:
             try:
@@ -76,16 +94,21 @@ def turn_edits(transcript):
             if not isinstance(entry, dict):
                 continue
             if is_prompt(entry):
-                edits = []
-            edits.extend(edited_paths(entry))
-    return edits
+                edits = {}
+            edits.update(edited_paths(entry))
+            for tool_id in failed_calls(entry):
+                if isinstance(tool_id, str):
+                    edits.pop(tool_id, None)
+    return list(edits.values())
 
 
 def undocumented(paths):
     """{root: [changed behaviour file, ...]} for each root whose docs this turn left alone."""
     changed = {}
     for file_path in paths:
-        if "\0" in file_path:  # resolve() raises on it on POSIX, but not on Windows
+        if (
+            "\0" in file_path
+        ):  # resolve() raises on it, except on Windows from Python 3.14
             continue
         path = Path(file_path).resolve()
         root = repo_root(path)

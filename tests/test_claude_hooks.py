@@ -1216,17 +1216,26 @@ def prompt(text="go"):
     return {"type": "user", "message": {"role": "user", "content": text}}
 
 
-def edit(*paths, tool="Edit"):
-    """An assistant message calling an edit tool on each path."""
+def edit(*paths, tool="Edit", ids=()):
+    """An assistant message calling an edit tool on each path, with these tool_use ids."""
     calls = [
         {"type": "tool_use", "name": tool, "input": {"file_path": str(p)}}
         for p in paths
     ]
+    for call, tool_id in zip(calls, ids):
+        call["id"] = tool_id
     return {"type": "assistant", "message": {"role": "assistant", "content": calls}}
 
 
-def tool_result():
-    content = [{"type": "tool_result", "tool_use_id": "x", "content": "ok"}]
+def tool_result(tool_id="x", error=False):
+    content = [
+        {
+            "type": "tool_result",
+            "tool_use_id": tool_id,
+            "content": "ok",
+            "is_error": error,
+        }
+    ]
     return {"type": "user", "message": {"role": "user", "content": content}}
 
 
@@ -1302,6 +1311,7 @@ def test_behaviour_docs_need_the_changed_plugin_s_own_manifest(bare_repo, tmp_pa
         Path("plugins", "my-plugin", "notes.txt"),
         Path("tagger-scripts", "sub", "x.ptsp"),
         Path("tagger-scripts", "notes.md"),
+        Path("plugins", "helper.py"),
         Path("tests", "test_tagger_scripts.py"),
         Path("tests", "x.ptsp"),
         Path("tools", "install.py"),
@@ -1318,6 +1328,30 @@ def test_behaviour_docs_count_write(bare_repo, tmp_path):
     readme = edit(bare_repo / "README.md", tool="Write")
     assert stop(tmp_path, prompt(), script) is not None
     assert stop(tmp_path, prompt(), edit(bare_repo / SCRIPT), readme) is None
+
+
+def test_behaviour_docs_name_every_file_in_order(bare_repo, tmp_path):
+    reason = stop(tmp_path, prompt(), edit(bare_repo / SCRIPT, bare_repo / PLUGIN))
+    assert reason.startswith(
+        "This turn changed plugins/my-plugin/__init__.py, tagger-scripts/01-x.ptsp"
+        f" in {bare_repo} without"
+    )
+
+
+def test_behaviour_docs_resolve_the_path(bare_repo, tmp_path):
+    reason = stop(tmp_path, prompt(), edit(bare_repo / "tests" / ".." / SCRIPT))
+    assert reason.startswith("This turn changed tagger-scripts/01-x.ptsp in")
+
+
+def test_behaviour_docs_skip_failed_edits(bare_repo, tmp_path):
+    """A call whose result was an error (a failed, denied or refused edit) changed nothing."""
+    script, readme = (
+        edit(bare_repo / SCRIPT, ids=["s"]),
+        edit(bare_repo / "README.md", ids=["r"]),
+    )
+    assert stop(tmp_path, prompt(), script, tool_result("s", error=True)) is None
+    assert stop(tmp_path, prompt(), script, readme, tool_result("r", error=True))
+    assert stop(tmp_path, prompt(), script, readme, tool_result("r")) is None
 
 
 def test_behaviour_docs_count_only_edit_tools(bare_repo, tmp_path):
@@ -1360,6 +1394,30 @@ def test_behaviour_docs_read_only_this_turn(bare_repo, tmp_path):
     assert stop(tmp_path, readme, tool_result(), meta, script) is None
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {
+            "type": "user",
+            "isCompactSummary": True,
+            "isVisibleInTranscriptOnly": True,
+            "message": {"content": "This session is being continued..."},
+        },
+        {
+            "type": "user",
+            "origin": {"kind": "task-notification"},
+            "message": {"content": "<task-notification>...</task-notification>"},
+        },
+    ],
+)
+def test_behaviour_docs_carry_the_turn_past_added_messages(bare_repo, tmp_path, entry):
+    """A compaction summary or a background task's notification can arrive mid-task."""
+    script = edit(bare_repo / SCRIPT)
+    assert stop(tmp_path, prompt(), script, entry) is not None
+    typed = dict(prompt(), origin={"kind": "human"})
+    assert stop(tmp_path, script, entry, typed) is None
+
+
 def test_behaviour_docs_let_claude_stop_after_one_reminder(bare_repo, tmp_path):
     assert stop(tmp_path, prompt(), edit(bare_repo / SCRIPT), active=True) is None
 
@@ -1387,6 +1445,9 @@ def test_behaviour_docs_skip_what_they_cannot_read(bare_repo, tmp_path):
             "message": {"content": [{"type": "tool_use", "name": "Edit"}]},
         },
         {"type": "user", "message": {"content": None}},
+        {"type": "user", "message": "text"},
+        {"type": "assistant", "message": [1]},
+        tool_result(None, error=True),
         ["not", "an", "entry"],
     ]
     bad_path = {
