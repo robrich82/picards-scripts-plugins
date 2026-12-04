@@ -19,7 +19,7 @@ gh pr view <N> -R robrich82/picards-scripts-plugins --json headRefName,baseRefNa
 
 Name the repo with `-R` in every gh call: `.picard/src` is a metabrainz/picard clone (CLAUDE.md). Check out the head branch in a worktree as the global instructions describe: from the main checkout, `git fetch origin`, then `git worktree add ~/code/worktrees/picards-scripts-plugins/<headRefName> <headRefName>`, then `uv sync --frozen`. Work there from now on.
 
-`OLD` is `PICARD_REF` on the base (`git show origin/<baseRefName>:tools/run_tests.py | grep PICARD_REF`), `NEW` is `PICARD_REF` in the worktree's `tools/run_tests.py`. If the PR changes more than `tools/run_tests.py` and the README lines Renovate rewrites (`renovate.json`'s `customManagers`), review those changes too.
+`OLD` is the `release-…` value of `PICARD_REF` on the base (`git show origin/<baseRefName>:tools/run_tests.py | grep '^PICARD_REF ='`), `NEW` the same line in the worktree's `tools/run_tests.py`. If the PR changes more than `tools/run_tests.py` and the README lines Renovate rewrites (`renovate.json`'s `customManagers`), review those changes too.
 
 ## 2. Run the suite at the new release
 
