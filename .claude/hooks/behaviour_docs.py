@@ -3,8 +3,8 @@ the plugin's code but not the docs that describe it.
 
 CLAUDE.md asks for the README tables and, for a plugin, MANIFEST.toml's long_description to change
 in the same change as the behaviour. The hook reads this turn's Edit, Write and MultiEdit calls
-from the transcript (since the last prompt the user typed or a background task's notification),
-leaving out calls whose result was an error. For each repo root they touched (a folder holding
+from the transcript (since the last prompt the user typed, or message from a background task or
+another agent), leaving out calls whose result was an error. For each repo root they touched (a folder holding
 tools/run_tests.py, so each worktree is judged on its own), a changed tagger-scripts/*.ptsp needs
 README.md edited too, and a changed .py file under plugins/<id>/ needs README.md or
 plugins/<id>/MANIFEST.toml. Only the root README.md counts. If a root's docs weren't edited, the
@@ -46,10 +46,19 @@ def content_of(entry, kind):
 
 
 def is_prompt(entry):
-    """A message that starts a turn: a prompt the user typed or a background task's
-    notification. Not a tool result, a message Claude Code added, or a compaction summary,
-    which can land in the middle of a turn."""
+    """A message that starts a turn: a prompt the user typed, a background task's notification
+    or another agent's message. Not a tool result, another isMeta message (such as the one that
+    resumes a turn cut off by a usage limit), or a compaction summary, excluded in case one
+    lands mid-turn."""
     content = content_of(entry, "user")
+    origin = entry.get("origin")
+    # Another agent's message is marked isMeta, but Claude answers it in a turn of its own.
+    if (
+        isinstance(origin, dict)
+        and origin.get("kind") == "peer"
+        and content is not None
+    ):
+        return True
     if entry.get("isMeta") or entry.get("isCompactSummary"):
         return False
     if isinstance(content, str):
@@ -82,7 +91,7 @@ def failed_calls(entry):
 
 
 def turn_edits(transcript):
-    """The files the Edit tools changed since the user's last prompt."""
+    """The files the Edit tools changed since the turn began (see is_prompt)."""
     edits = {}
     with open(transcript, encoding="utf-8", errors="replace") as lines:
         for line in lines:
