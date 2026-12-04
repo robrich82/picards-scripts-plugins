@@ -1303,11 +1303,21 @@ def test_behaviour_docs_need_the_changed_plugin_s_own_manifest(bare_repo, tmp_pa
         Path("tagger-scripts", "sub", "x.ptsp"),
         Path("tagger-scripts", "notes.md"),
         Path("tests", "test_tagger_scripts.py"),
+        Path("tests", "x.ptsp"),
         Path("tools", "install.py"),
+        Path("tools", "sub", "x.py"),
+        Path(".claude", "hooks", "x.py"),
     ],
 )
 def test_behaviour_docs_ignore_other_files(bare_repo, tmp_path, changed):
     assert stop(tmp_path, prompt(), edit(bare_repo / changed, tool="Write")) is None
+
+
+def test_behaviour_docs_count_write(bare_repo, tmp_path):
+    script = edit(bare_repo / SCRIPT, tool="Write")
+    readme = edit(bare_repo / "README.md", tool="Write")
+    assert stop(tmp_path, prompt(), script) is not None
+    assert stop(tmp_path, prompt(), edit(bare_repo / SCRIPT), readme) is None
 
 
 def test_behaviour_docs_count_only_edit_tools(bare_repo, tmp_path):

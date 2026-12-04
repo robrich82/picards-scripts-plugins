@@ -6,9 +6,10 @@ in the same change as the behaviour. The hook reads this turn's Edit, Write and 
 from the transcript, since the last prompt the user typed. For each repo root they touched (a
 folder holding tools/run_tests.py, so each worktree is judged on its own), a changed
 tagger-scripts/*.ptsp needs README.md edited too, and a changed .py file under plugins/<id>/ needs
-README.md or plugins/<id>/MANIFEST.toml. Only the root README.md counts. If one doesn't, the hook blocks the stop once, naming the
-files; when Claude continues because of it (stop_hook_active), the next stop goes through, so
-Claude can answer that the behaviour didn't change.
+README.md or plugins/<id>/MANIFEST.toml. Only the root README.md counts. If a root's docs weren't
+edited, the hook blocks the stop once, naming the files; when Claude continues because of it
+(stop_hook_active), the next stop goes through, so Claude can answer that the behaviour didn't
+change.
 
 Docs edited in an earlier turn, or in a shell command, don't count, and edits made in a shell
 command aren't seen at all. An unreadable transcript, or a line it can't parse, is skipped.
