@@ -22,8 +22,8 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import _hook_common as common
 
 # What the file missed when a step can't run, and the step's Ruff arguments. The check exits 1 with
-# its findings; --quiet drops Ruff's warnings, its error count and its hint to run --fix, which
-# would delete the unused imports this check leaves alone.
+# its findings; --quiet drops Ruff's warnings, its error count and its closing hint to run --fix,
+# which would delete the unused imports this check leaves alone.
 STEPS = [
     ("formatted", ["format"]),
     ("import-sorted", ["check", "--fix", "--select", "I"]),
