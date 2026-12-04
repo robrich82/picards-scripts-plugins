@@ -14,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-PICARD_REF = "release-3.0.5"
+PICARD_REF = "release-3.0.6"
 PICARD_REPO = "https://github.com/metabrainz/picard.git"
 
 ROOT = Path(__file__).resolve().parent.parent
