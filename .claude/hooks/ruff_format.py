@@ -1,9 +1,16 @@
-"""PostToolUse hook: ruff-format an edited .py file and sort its imports, with the repo's pinned Ruff.
+"""PostToolUse hook: ruff-format an edited .py file, sort its imports and report what `ruff check`
+finds, with the repo's pinned Ruff and its rules.
 
 Only import sorting is auto-fixed: a full `ruff check --fix` would delete an import added one edit
-before the code that uses it. Ruff runs from the edited file's repo when _hook_common.trusted()
-allows it. When uv or Ruff can't run, Claude is told the file went unformatted; only Ruff
-rejecting the file itself is reported as an error. Edits made through a shell command are not seen.
+before the code that uses it. For the same reason the report leaves out unused imports and
+variables (F401, F841), which `mise run lint` still catches, and RUF100, which would then call
+every `# noqa: F401` unused. One hook runs all three steps, not one hook each: Claude Code runs a
+tool's hooks in parallel, so a separate check could read the file before the format wrote it.
+
+Ruff runs from the edited file's repo when _hook_common.trusted() allows it. When uv or Ruff can't
+run, Claude is told the first step the file missed (the later ones don't run); only Ruff rejecting
+the file or finding a problem in it is reported as an error. Edits made through a shell command
+are not seen.
 """
 
 import json
@@ -13,6 +20,19 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import _hook_common as common
+
+# What the file missed when a step can't run, and the step's Ruff arguments. The check exits 1 with
+# its findings; --quiet drops Ruff's warnings, its error count and its closing hint to run --fix,
+# which would delete the unused imports this check leaves alone.
+STEPS = [
+    ("formatted", ["format"]),
+    ("import-sorted", ["check", "--fix", "--select", "I"]),
+    (
+        "lint-checked",
+        ["check", "--no-fix", "--quiet", "--output-format", "concise"]
+        + ["--ignore", "F401,F841,RUF100"],
+    ),
+]
 
 
 def repo_root(path):
@@ -50,6 +70,15 @@ def ruff(uv, root, *args, timeout):
     )
 
 
+def head(text, limit=2000):
+    """The start of text, which the check orders by line: whole lines within limit, then a line
+    saying the rest was left out."""
+    if len(text) <= limit:
+        return text
+    cut = text.rfind("\n", 0, limit) + 1 or limit
+    return text[:cut] + "... more left out: run `mise run lint` for the rest.\n"
+
+
 def last_line(result):
     return ((result.stderr or result.stdout).strip().splitlines() or ["no output"])[-1]
 
@@ -73,23 +102,25 @@ def main():
         return note(
             f"{path.name} was not formatted: uv is not on PATH (`mise install`)."
         )
+    step = "formatted"
     try:
         # uv and Ruff both exit 2 on failure, so check Ruff starts before blaming the file.
-        # 30 + 10 + 10 + common.KILL_TIME, under the 60 in settings.json.
+        # 30 + 3 * 10 + common.KILL_TIME, under the 75 in settings.json.
         started = ruff(uv, root, "--version", timeout=30)
         if started.returncode:
             return note(
                 f"{path.name} was not formatted: Ruff didn't start ({last_line(started)})."
             )
-        for args in (["format"], ["check", "--fix", "--select", "I"]):
+        for label, args in STEPS:
+            step = label  # for the except clauses below
             result = ruff(uv, root, *args, str(path), timeout=10)
             if result.returncode:
-                sys.stderr.write((result.stderr or result.stdout)[-2000:])
+                sys.stderr.write(head(result.stdout + result.stderr))
                 return 2  # PostToolUse: stderr goes back to Claude
     except subprocess.TimeoutExpired:
-        return note(f"{path.name} was not formatted: Ruff timed out.")
+        return note(f"{path.name} was not {step}: Ruff timed out.")
     except OSError as error:
-        return note(f"{path.name} was not formatted: uv did not start ({error}).")
+        return note(f"{path.name} was not {step}: uv did not start ({error}).")
     return 0
 
 

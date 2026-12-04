@@ -307,6 +307,70 @@ def test_ruff_format_formats_and_sorts_imports_but_keeps_unused_ones(
     assert path.read_text(encoding="utf-8") == "import os\nimport sys\n\nx = [1, 2]\n"
 
 
+def test_ruff_format_reports_lint_findings_from_the_repo_s_rules(in_repo):
+    """UP040 needs the 3.12+ target that pyproject.toml's requires-python sets; Ruff's default
+    target doesn't flag it. Unused imports and variables, and their noqa comments, stay quiet."""
+    path = in_repo / "example.py"
+    path.write_text(
+        "import os\nimport sys  # noqa: F401\nfrom typing import TypeAlias\n"
+        "X: TypeAlias=int\ndef f():\n    y=1\n",
+        encoding="utf-8",
+    )
+    result = run_after_edit("ruff_format.py", path)
+    assert result.returncode == 2
+    [finding] = result.stderr.splitlines()
+    assert finding.endswith(
+        "example.py:5:1: UP040 Type alias `X` uses `TypeAlias` annotation instead of "
+        "the `type` keyword"
+    )
+    # Formatted before the check ran.
+    assert path.read_text(encoding="utf-8") == (
+        "import os\nimport sys  # noqa: F401\nfrom typing import TypeAlias\n\n"
+        "X: TypeAlias = int\n\n\ndef f():\n    y = 1\n"
+    )
+
+
+def test_ruff_format_reports_findings_past_a_ruff_warning(in_repo):
+    """Ruff warns on stderr about a bad noqa; the findings on stdout must still reach Claude,
+    without the hint to run --fix."""
+    path = in_repo / "example.py"
+    path.write_text("x = 1  # noqa: bogus junk\n\n\ndef f(x=[]):\n    return x\n")
+    result = run_after_edit("ruff_format.py", path)
+    assert result.returncode == 2
+    [finding] = result.stderr.splitlines()
+    assert "example.py:4:9: B006" in finding
+
+
+def test_ruff_format_cuts_long_findings_at_a_line_and_says_so(in_repo):
+    path = in_repo / "example.py"
+    path.write_text("".join(f"def f{i}(x=[]):\n    return x\n" for i in range(60)))
+    result = run_after_edit("ruff_format.py", path)
+    assert result.returncode == 2
+    *findings, last = result.stderr.splitlines()
+    assert last == "... more left out: run `mise run lint` for the rest."
+    assert 10 < len(findings) < 60
+    assert all(" B006 " in line for line in findings)  # none cut mid-line
+    assert findings[0].endswith(
+        "example.py:1:10: B006 Do not use mutable data structures for argument defaults"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("a\n" * 4, "a\n" * 4),
+        (
+            "aaaa\nbb\nc\n",  # the second newline is the 8th character
+            "aaaa\nbb\n" + "... more left out: run `mise run lint` for the rest.\n",
+        ),
+        ("a" * 12, "a" * 8 + "... more left out: run `mise run lint` for the rest.\n"),
+    ],
+    ids=["fits", "whole-lines", "one-long-line"],
+)
+def test_ruff_format_head(text, shown):
+    assert load_hook("ruff_format.py").head(text, limit=8) == shown
+
+
 def test_ruff_format_reports_a_syntax_error(in_repo):
     path = in_repo / "broken.pyi"
     path.write_text("def f(:\n", encoding="utf-8")
@@ -427,31 +491,50 @@ def test_ruff_format_says_when_ruff_does_not_start(
     assert [c[-1] for c in commands] == ["--version"]  # the file is never formatted
 
 
-def test_ruff_format_says_when_ruff_times_out(py_file_with_uv, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("slow", "runs", "step"),
+    [
+        ("--version", 1, "formatted"),
+        ("format", 2, "formatted"),
+        # "--fix" and "--no-fix" are separate list elements, so each matches one step.
+        ("--fix", 3, "import-sorted"),
+        ("--no-fix", 4, "lint-checked"),
+    ],
+)
+def test_ruff_format_says_when_ruff_times_out(
+    py_file_with_uv, monkeypatch, capsys, slow, runs, step
+):
     path, commands = py_file_with_uv, []
 
-    def slow_format(args, **kwargs):
+    def slow_step(args, **kwargs):
         commands.append(args)
-        if "format" in args:
+        if slow in args:
             raise subprocess.TimeoutExpired(args, kwargs["timeout"])
         return subprocess.CompletedProcess(args, 0, "ruff 0.0.0\n", "")
 
-    monkeypatch.setattr(COMMON, "run", slow_format)
+    monkeypatch.setattr(COMMON, "run", slow_step)
     code, note = call_after_edit(monkeypatch, capsys, "ruff_format.py", path)
     assert code == 0
-    assert note == "example.py was not formatted: Ruff timed out."
-    assert len(commands) == 2  # --version, then format; the import sort never runs
+    assert note == f"example.py was not {step}: Ruff timed out."
+    assert len(commands) == runs  # no step after the slow one runs
 
 
-def test_ruff_format_says_when_uv_does_not_start(py_file_with_uv, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("failing", "step"), [("--version", "formatted"), ("--no-fix", "lint-checked")]
+)
+def test_ruff_format_says_when_uv_does_not_start(
+    py_file_with_uv, monkeypatch, capsys, failing, step
+):
     def cannot_start(args, **kwargs):
-        raise OSError("[WinError 193] %1 is not a valid Win32 application")
+        if failing in args:
+            raise OSError("[WinError 193] %1 is not a valid Win32 application")
+        return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(COMMON, "run", cannot_start)
     code, note = call_after_edit(monkeypatch, capsys, "ruff_format.py", py_file_with_uv)
     assert code == 0
     assert note == (
-        "example.py was not formatted: uv did not start "
+        f"example.py was not {step}: uv did not start "
         "([WinError 193] %1 is not a valid Win32 application)."
     )
 
