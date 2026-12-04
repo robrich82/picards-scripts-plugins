@@ -54,7 +54,7 @@ Then read the diff of each file the stat lists. Look for:
 
 Dispatch, in parallel, with the PR's base branch as the base ref:
 
-- `instruction-drift-reviewer`: say it is a `PICARD_REF` bump from `OLD` to `NEW`. Its steps already cover checking every Picard claim against `.picard/src`. Expect it to flag text that names `OLD`, such as the `picard-plugin` skill's "(3.10 at `release-…`)": Renovate rewrites only the lines in `renovate.json`'s `customManagers`.
+- `instruction-drift-reviewer`: say it is a `PICARD_REF` bump from `OLD` to `NEW`. Its steps already cover checking every Picard claim against `.picard/src`. Expect it to flag any text that names `OLD`: Renovate rewrites only the lines in `renovate.json`'s `customManagers`.
 - `behaviour-docs-reviewer`, only when step 2 failed or step 3 found a change in behaviour the plugin or a script uses.
 
 Settle each finding against `.picard/src` yourself before reporting it.
