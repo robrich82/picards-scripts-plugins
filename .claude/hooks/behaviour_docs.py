@@ -3,17 +3,18 @@ the plugin's code but not the docs that describe it.
 
 CLAUDE.md asks for the README tables and, for a plugin, MANIFEST.toml's long_description to change
 in the same change as the behaviour. The hook reads this turn's Edit, Write and MultiEdit calls
-from the transcript, since the last prompt the user typed, leaving out calls whose result was an
-error. For each repo root they touched (a
-folder holding tools/run_tests.py, so each worktree is judged on its own), a changed
-tagger-scripts/*.ptsp needs README.md edited too, and a changed .py file under plugins/<id>/ needs
-README.md or plugins/<id>/MANIFEST.toml. Only the root README.md counts. If a root's docs weren't
-edited, the hook blocks the stop once, naming the files; when Claude continues because of it
+from the transcript (since the last prompt the user typed or a background task's notification),
+leaving out calls whose result was an error. For each repo root they touched (a folder holding
+tools/run_tests.py, so each worktree is judged on its own), a changed tagger-scripts/*.ptsp needs
+README.md edited too, and a changed .py file under plugins/<id>/ needs README.md or
+plugins/<id>/MANIFEST.toml. Only the root README.md counts. If a root's docs weren't edited, the
+hook blocks the stop once, naming the files; when Claude continues because of it
 (stop_hook_active), the next stop goes through, so Claude can answer that the behaviour didn't
 change.
 
 Docs edited in an earlier turn, or in a shell command, don't count. Edits made in a shell command,
-or by a subagent (its calls are in its own transcript), aren't seen at all. An unreadable transcript, or a line it can't parse, is skipped.
+or by a subagent (its calls are in its own transcript), aren't seen at all. An unreadable
+transcript, or a line it can't parse, is skipped.
 """
 
 import json
@@ -45,14 +46,12 @@ def content_of(entry, kind):
 
 
 def is_prompt(entry):
-    """A message the user typed: not a tool result, a compaction summary or a background
-    task's notification, which can all arrive in the middle of a task."""
+    """A message that starts a turn: a prompt the user typed or a background task's
+    notification. Not a tool result, a message Claude Code added, or a compaction summary,
+    which can land in the middle of a turn."""
     content = content_of(entry, "user")
     if entry.get("isMeta") or entry.get("isCompactSummary"):
         return False
-    origin = entry.get("origin")
-    if isinstance(origin, dict) and origin.get("kind") != "human":
-        return False  # older transcripts have no origin
     if isinstance(content, str):
         return True
     return isinstance(content, list) and not any(

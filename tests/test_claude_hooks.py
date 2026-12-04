@@ -1222,7 +1222,7 @@ def edit(*paths, tool="Edit", ids=()):
         {"type": "tool_use", "name": tool, "input": {"file_path": str(p)}}
         for p in paths
     ]
-    for call, tool_id in zip(calls, ids):
+    for call, tool_id in zip(calls, ids, strict=False):  # ids may cover only some
         call["id"] = tool_id
     return {"type": "assistant", "message": {"role": "assistant", "content": calls}}
 
@@ -1352,6 +1352,9 @@ def test_behaviour_docs_skip_failed_edits(bare_repo, tmp_path):
     assert stop(tmp_path, prompt(), script, tool_result("s", error=True)) is None
     assert stop(tmp_path, prompt(), script, readme, tool_result("r", error=True))
     assert stop(tmp_path, prompt(), script, readme, tool_result("r")) is None
+    # Another tool's failure, or an earlier turn's, matches no edit of this turn.
+    assert stop(tmp_path, prompt(), script, tool_result("bash", error=True))
+    assert stop(tmp_path, script, prompt(), tool_result("s", error=True)) is None
 
 
 def test_behaviour_docs_count_only_edit_tools(bare_repo, tmp_path):
@@ -1394,28 +1397,25 @@ def test_behaviour_docs_read_only_this_turn(bare_repo, tmp_path):
     assert stop(tmp_path, readme, tool_result(), meta, script) is None
 
 
-@pytest.mark.parametrize(
-    "entry",
-    [
-        {
-            "type": "user",
-            "isCompactSummary": True,
-            "isVisibleInTranscriptOnly": True,
-            "message": {"content": "This session is being continued..."},
-        },
-        {
-            "type": "user",
-            "origin": {"kind": "task-notification"},
-            "message": {"content": "<task-notification>...</task-notification>"},
-        },
-    ],
-)
-def test_behaviour_docs_carry_the_turn_past_added_messages(bare_repo, tmp_path, entry):
-    """A compaction summary or a background task's notification can arrive mid-task."""
-    script = edit(bare_repo / SCRIPT)
-    assert stop(tmp_path, prompt(), script, entry) is not None
-    typed = dict(prompt(), origin={"kind": "human"})
-    assert stop(tmp_path, script, entry, typed) is None
+def test_behaviour_docs_carry_the_turn_past_a_compaction_summary(bare_repo, tmp_path):
+    summary = {
+        "type": "user",
+        "isCompactSummary": True,
+        "isVisibleInTranscriptOnly": True,
+        "message": {"content": "This session is being continued..."},
+    }
+    assert stop(tmp_path, prompt(), edit(bare_repo / SCRIPT), summary) is not None
+
+
+def test_behaviour_docs_start_a_turn_at_a_task_notification(bare_repo, tmp_path):
+    """Claude answers a notification in a turn of its own, so an earlier turn's edit,
+    already reminded about once, isn't raised again."""
+    notification = {
+        "type": "user",
+        "origin": {"kind": "task-notification"},
+        "message": {"content": "<task-notification>...</task-notification>"},
+    }
+    assert stop(tmp_path, prompt(), edit(bare_repo / SCRIPT), notification) is None
 
 
 def test_behaviour_docs_let_claude_stop_after_one_reminder(bare_repo, tmp_path):
@@ -1447,7 +1447,9 @@ def test_behaviour_docs_skip_what_they_cannot_read(bare_repo, tmp_path):
         {"type": "user", "message": {"content": None}},
         {"type": "user", "message": "text"},
         {"type": "assistant", "message": [1]},
+        {"type": "user", "message": {"content": ["x", 5, None]}},
         tool_result(None, error=True),
+        tool_result(["a"], error=True),
         ["not", "an", "entry"],
     ]
     bad_path = {
