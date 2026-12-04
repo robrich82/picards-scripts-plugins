@@ -33,6 +33,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -I -c \"import os, runpy; p = os.path.join(os.environ.get('CLAUDE_PROJECT_DIR', ''), '.claude', 'hooks', 'behaviour_docs.py'); os.path.isfile(p) and runpy.run_path(p, run_name='__main__')\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
