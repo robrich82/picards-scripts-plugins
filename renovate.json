@@ -8,6 +8,12 @@
     "description": "Renovate defaults this to null for security fixes.",
     "minimumReleaseAge": "1 day"
   },
+  "osvVulnerabilityAlerts": true,
+  "lockFileMaintenance": {
+    "description": "Refreshes uv.lock and mise.lock weekly. Lock entries carry no release dates, so minimumReleaseAge can't hold these back; uv's exclude-newer in pyproject.toml does.",
+    "enabled": true,
+    "automerge": true
+  },
   "customManagers": [
     {
       "description": "The Picard release the tests run against, and the README lines that name it. tests/test_renovate.py checks these still match.",
@@ -34,6 +40,12 @@
       "description": "Automerge non-major updates through GitHub's auto-merge, which waits for the approving review and the gate check that main requires. Not digest: a re-pointed tag keeps its old release date, so it skips minimumReleaseAge.",
       "matchUpdateTypes": ["minor", "patch", "pin"],
       "matchCurrentVersion": "!/^v?0\\./",
+      "automerge": true
+    },
+    {
+      "description": "Below 1.0 a minor can break (uv, ruff), but a patch automerges like any other.",
+      "matchUpdateTypes": ["patch"],
+      "matchCurrentVersion": "/^v?0\\./",
       "automerge": true
     }
   ]
