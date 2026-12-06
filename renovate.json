@@ -4,6 +4,7 @@
     "config:recommended"
   ],
   "minimumReleaseAge": "1 day",
+  "prConcurrentLimit": 20,
   "vulnerabilityAlerts": {
     "description": "Renovate defaults this to null for security fixes.",
     "minimumReleaseAge": "1 day"
@@ -37,9 +38,14 @@
       "enabled": false
     },
     {
-      "description": "Automerge non-major updates through GitHub's auto-merge, which waits for the approving review and the gate check that main requires. Not digest: a re-pointed tag keeps its old release date, so it skips minimumReleaseAge.",
+      "description": "Automerge non-major updates through GitHub's auto-merge, which waits for the approving review and the gate check that main requires.",
       "matchUpdateTypes": ["minor", "patch", "pin"],
       "matchCurrentVersion": "!/^v?0\\./",
+      "automerge": true
+    },
+    {
+      "description": "A digest update or a new pin keeps the version it points at. A re-pointed tag keeps its old release date, so minimumReleaseAge doesn't hold these back.",
+      "matchUpdateTypes": ["digest", "pinDigest"],
       "automerge": true
     },
     {
