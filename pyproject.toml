@@ -9,7 +9,7 @@ coverage = [
     "coverage==7.18.0",
 ]
 dev = [
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "ty==1.4.0",
     "vermin==1.9.2",
 ]
