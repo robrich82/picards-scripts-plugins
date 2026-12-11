@@ -351,7 +351,7 @@ def test_ruff_format_cuts_long_findings_at_a_line_and_says_so(in_repo):
     assert 10 < len(findings) < 60
     assert all(" B006 " in line for line in findings)  # none cut mid-line
     assert findings[0].endswith(
-        "example.py:1:10: B006 Do not use mutable data structures for argument defaults"
+        "example.py:1:10: B006 Do not use mutable data structures for parameter defaults"
     )
 
 
