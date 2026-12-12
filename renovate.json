@@ -11,7 +11,7 @@
   },
   "osvVulnerabilityAlerts": true,
   "lockFileMaintenance": {
-    "description": "Refreshes uv.lock, the mise.lock files and the validator's pnpm-lock.yaml weekly. Lock entries carry no release dates, so minimumReleaseAge can't hold these back; uv's exclude-newer in pyproject.toml and pnpm's minimumReleaseAge in .github/renovate-validator/pnpm-workspace.yaml do. mise.toml pins exact versions, so a mise.lock refresh moves none.",
+    "description": "Refreshes uv.lock, the mise.lock files and the validator's pnpm-lock.yaml weekly. Lock entries carry no release dates, so minimumReleaseAge can't hold these back; uv's exclude-newer in pyproject.toml and pnpm's minimumReleaseAge in .github/renovate-validator/pnpm-workspace.yaml do. mise.toml pins exact tool versions, so a mise.lock refresh leaves them unchanged.",
     "enabled": true,
     "automerge": true
   },
@@ -55,8 +55,9 @@
       "automerge": true
     },
     {
-      "description": "Renovate releases most days; CI's renovate-config-validator only needs a weekly bump.",
-      "matchPackageNames": ["renovate"],
+      "description": "One weekly PR for the validator's renovate, Node and pnpm: renovate releases most days, and a release that raises its Node floor (engineStrict) needs the Node bump in the same PR.",
+      "matchFileNames": [".github/renovate-validator/**"],
+      "groupName": "renovate-config-validator",
       "schedule": ["* 0-5 * * 1"]
     }
   ]

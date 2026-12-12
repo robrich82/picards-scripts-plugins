@@ -22,9 +22,8 @@ PYTHON = ("lint", "test")
 # release-plugin.yml, renovate.json and the files it manages (README.md's Picard version).
 # renovate: Renovate's validator over renovate.json, installed from .github/renovate-validator.
 # mise.toml and mise.lock install every job's tools (renovate-config's mise merges the root's in),
-# and mise.toml defines the tasks they run.
+# and mise.toml defines the tasks lint and test run.
 RULES = (
-    (".github/renovate-validator/*", ("renovate",)),
     ("*.py", PYTHON),
     ("*.pyi", PYTHON),
     ("*.ipynb", PYTHON),
@@ -33,6 +32,7 @@ RULES = (
     ("uv.lock", PYTHON),
     ("mise.toml", OUTPUTS),
     ("mise.lock", OUTPUTS),
+    (".github/renovate-validator/*", ("renovate",)),
     ("pytest.ini", ("test",)),
     ("tagger-scripts/*", ("test",)),
     ("plugins/*", ("test",)),

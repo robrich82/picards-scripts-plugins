@@ -36,7 +36,7 @@ TRACKED = subprocess.run(
 @pytest.mark.parametrize(
     ("path", "outputs"),
     [
-        (".github/workflows/checks.yml", ALL),  # needed() runs everything for it anyway
+        (".github/workflows/checks.yml", ALL),  # no rule names it
         ("tools/ci_changes.py", BOTH),
         (".claude/skills/x/helper.py", BOTH),  # *.py comes before the docs rules
         ("plugins/x/stub.pyi", BOTH),
@@ -58,6 +58,7 @@ TRACKED = subprocess.run(
         (".github/renovate-validator/pnpm-lock.yaml", RENOVATE),
         (".github/renovate-validator/mise.toml", RENOVATE),
         (".github/renovate-validator/mise.lock", RENOVATE),
+        (".github/renovate-validator/helper.py", BOTH),  # *.py comes first
         ("README.md", TEST),
         ("CLAUDE.md", NONE),
         (".claude/skills/picard-script/SKILL.md", NONE),
@@ -285,27 +286,25 @@ def test_a_piped_step_runs_in_bash_so_pipefail_keeps_its_exit_code():
 
 
 def test_the_validator_installs_from_its_own_lockfile_and_fails_without_re2():
-    validator = "renovate-validator"
+    """Only checks.yml: the folder's own files skip the tests (ci_changes RULES), and the job
+    itself fails when they break (--frozen-lockfile, mise --locked, the RE2 check)."""
     steps = JOBS["renovate-config"]["steps"]
     mise = next(s for s in steps if s.get("uses", "").startswith("jdx/mise-action@"))
     folder = mise["with"]["working_directory"]
-    assert folder == f".github/{validator}"
-    assert (ROOT / folder / "mise.toml").is_file()
-    assert (ROOT / folder / "mise.lock").is_file()
-    assert (ROOT / folder / "pnpm-lock.yaml").is_file()
-    runs = [s["run"] for s in steps if "run" in s]
-    assert f"pnpm install --frozen-lockfile --dir {folder}" in runs
-    [check] = [r for r in runs if "renovate-config-validator" in r]
-    assert check.startswith(
+    assert folder == ".github/renovate-validator"
+    runs = [s.get("run", "") for s in steps]
+    install = runs.index(f"pnpm install --frozen-lockfile --dir {folder}")
+    [validate] = [i for i, r in enumerate(runs) if "renovate-config-validator" in r]
+    assert runs[validate].startswith(
         f"{folder}/node_modules/.bin/renovate-config-validator --strict 2>&1"
     )
-    log = re.search(r'tee "(\S+)"$', check)
-    assert log, check
-    assert f"if grep -F 'RE2 not usable' \"{log[1]}\"; then exit 1; fi" in runs
-    workspace = yaml.safe_load(
-        (ROOT / folder / "pnpm-workspace.yaml").read_text("utf-8")
+    log = re.search(r'tee "(\S+)"$', runs[validate])
+    assert log, runs[validate]
+    # grep exits 1 only when it read the log and found no warning; 2 (no log) must fail too.
+    re2 = runs.index(
+        f'rc=0; grep -F \'RE2 not usable\' "{log[1]}" || rc=$?; test "$rc" -eq 1'
     )
-    assert workspace["allowBuilds"]["re2"] is True
+    assert install < validate < re2
 
 
 def test_the_gate_needs_every_job_and_always_runs():
