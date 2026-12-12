@@ -1,0 +1,9 @@
+# Its own workspace root, so pnpm here neither installs nor reads anything else in the repo.
+minimumReleaseAge: 1440
+engineStrict: true
+allowBuilds:
+  # Without it the validator falls back to JavaScript RegExp, which accepts patterns Renovate rejects.
+  re2: true
+  core-js-pure: false
+  dtrace-provider: false
+  protobufjs: false

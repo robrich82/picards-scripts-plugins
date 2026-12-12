@@ -12,20 +12,25 @@ import os
 import subprocess
 import sys
 
-OUTPUTS = ("lint", "test")  # test gates both test and test-windows
+# test gates both test and test-windows; renovate gates renovate-config.
+OUTPUTS = ("lint", "test", "renovate")
+PYTHON = ("lint", "test")
 
 # First match wins; fnmatch's * also matches "/". Each rule lists the outputs whose jobs read the
 # path. lint: ruff and vermin over the Python, configured by any pyproject.toml or ruff.toml.
 # test: pytest and ty, and the files the tests read: the scripts, the plugin, settings.json,
 # release-plugin.yml, renovate.json and the files it manages (README.md's Picard version).
-# mise.toml and mise.lock install both jobs' uv, and mise.toml defines the tasks they run.
+# renovate: Renovate's validator over renovate.json, installed from .github/renovate-validator.
+# mise.toml and mise.lock install every job's tools (renovate-config's mise merges the root's in),
+# and mise.toml defines the tasks they run.
 RULES = (
-    ("*.py", OUTPUTS),
-    ("*.pyi", OUTPUTS),
-    ("*.ipynb", OUTPUTS),
-    ("*pyproject.toml", OUTPUTS),
-    ("*ruff.toml", OUTPUTS),
-    ("uv.lock", OUTPUTS),
+    (".github/renovate-validator/*", ("renovate",)),
+    ("*.py", PYTHON),
+    ("*.pyi", PYTHON),
+    ("*.ipynb", PYTHON),
+    ("*pyproject.toml", PYTHON),
+    ("*ruff.toml", PYTHON),
+    ("uv.lock", PYTHON),
     ("mise.toml", OUTPUTS),
     ("mise.lock", OUTPUTS),
     ("pytest.ini", ("test",)),
@@ -33,7 +38,7 @@ RULES = (
     ("plugins/*", ("test",)),
     (".claude/settings.json", ("test",)),
     (".github/workflows/release-plugin.yml", ("test",)),
-    ("renovate.json", ("test",)),
+    ("renovate.json", ("test", "renovate")),
     ("README.md", ("test",)),
     ("CLAUDE.md", ()),
     (".claude/skills/*", ()),

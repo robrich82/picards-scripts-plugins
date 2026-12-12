@@ -1,0 +1,4 @@
+# Node and pnpm for the renovate-config job only; mise merges in the root mise.toml too.
+[tools]
+node = "26.15.0"
+pnpm = "12.29.0"

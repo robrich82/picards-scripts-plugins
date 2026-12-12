@@ -1,0 +1,8 @@
+{
+  "name": "renovate-validator",
+  "private": true,
+  "description": "Pins renovate-config-validator for the Checks workflow's renovate-config job.",
+  "devDependencies": {
+    "renovate": "45.28.5"
+  }
+}
