@@ -23,6 +23,7 @@ jobs:
     outputs:
       lint: ${{ steps.jobs.outputs.lint }}
       test: ${{ steps.jobs.outputs.test }}
+      renovate: ${{ steps.jobs.outputs.renovate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,11 +102,33 @@ jobs:
       - run: mise run test
       - run: uv cache prune --ci # actions/cache only saves after a green job
 
+  # Renovate's own validator, installed from .github/renovate-validator's lockfile. The tests cover only the regex managers.
+  renovate-config:
+    needs: changes
+    if: needs.changes.outputs.renovate == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          cache: false # a restored tool cache isn't checked against mise.lock
+          working_directory: .github/renovate-validator # its mise.toml adds Node and pnpm
+      - run: pnpm install --frozen-lockfile --dir .github/renovate-validator
+      # shell: bash adds pipefail, so tee can't hide the validator's exit code.
+      - shell: bash
+        run: .github/renovate-validator/node_modules/.bin/renovate-config-validator --strict 2>&1 | tee "$RUNNER_TEMP/validator.log"
+      # The validator exits 0 on the RE2 fallback, so fail on its warning, and on a missing log (grep's exit 2).
+      - run: rc=0; grep -F 'RE2 not usable' "$RUNNER_TEMP/validator.log" || rc=$?; test "$rc" -eq 1
+
   # Require this check, not the jobs: a job the filter skipped reports skipped, which passes here.
   # always(): without it, a failed job would skip this one, and a skipped required check passes.
   gate:
     if: always()
-    needs: [changes, lint, test, test-windows]
+    needs: [changes, lint, test, test-windows, renovate-config]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

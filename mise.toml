@@ -1,4 +1,4 @@
-min_version = "2026.11.1" # the first release that reads mise.lock's lockfile_version 4
+min_version = "2026.11.15" # the first release that reads lockfile_version 5 (.github/renovate-validator/mise.lock)
 
 [settings]
 lockfile = true

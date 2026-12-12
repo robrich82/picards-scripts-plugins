@@ -21,7 +21,8 @@ _spec.loader.exec_module(ci_changes)
 
 WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text("utf-8"))
 JOBS = WORKFLOW["jobs"]
-BOTH, TEST, NONE = {"lint", "test"}, {"test"}, set()
+ALL, BOTH, TEST, NONE = {"lint", "test", "renovate"}, {"lint", "test"}, {"test"}, set()
+RENOVATE = {"renovate"}
 TRACKED = subprocess.run(
     ["git", "ls-files", "-z"],
     cwd=ROOT,
@@ -35,7 +36,7 @@ TRACKED = subprocess.run(
 @pytest.mark.parametrize(
     ("path", "outputs"),
     [
-        (".github/workflows/checks.yml", BOTH),
+        (".github/workflows/checks.yml", ALL),  # no rule names it
         ("tools/ci_changes.py", BOTH),
         (".claude/skills/x/helper.py", BOTH),  # *.py comes before the docs rules
         ("plugins/x/stub.pyi", BOTH),
@@ -45,14 +46,19 @@ TRACKED = subprocess.run(
         ("plugins/x/ruff.toml", BOTH),
         ("tagger-scripts/.ruff.toml", BOTH),
         ("uv.lock", BOTH),
-        ("mise.toml", BOTH),
-        ("mise.lock", BOTH),
+        ("mise.toml", ALL),
+        ("mise.lock", ALL),
         ("pytest.ini", TEST),
         ("tagger-scripts/01-remove-hyphens-in-title.ptsp", TEST),
         ("plugins/highest-disc-total/MANIFEST.toml", TEST),
         (".claude/settings.json", TEST),
         (".github/workflows/release-plugin.yml", TEST),
-        ("renovate.json", TEST),
+        ("renovate.json", {"test", "renovate"}),
+        (".github/renovate-validator/package.json", RENOVATE),
+        (".github/renovate-validator/pnpm-lock.yaml", RENOVATE),
+        (".github/renovate-validator/mise.toml", RENOVATE),
+        (".github/renovate-validator/mise.lock", RENOVATE),
+        (".github/renovate-validator/helper.py", BOTH),  # *.py comes first
         ("README.md", TEST),
         ("CLAUDE.md", NONE),
         (".claude/skills/picard-script/SKILL.md", NONE),
@@ -60,11 +66,11 @@ TRACKED = subprocess.run(
         ("LICENSE", NONE),
         (".git-blame-ignore-revs", NONE),
         # Unknown paths run everything.
-        (".gitignore", BOTH),
-        (".github/workflows/new.yml", BOTH),
-        ("docs/guide.md", BOTH),
-        ("readme.md", BOTH),
-        ("new-folder/notes.txt", BOTH),
+        (".gitignore", ALL),
+        (".github/workflows/new.yml", ALL),
+        ("docs/guide.md", ALL),
+        ("readme.md", ALL),
+        ("new-folder/notes.txt", ALL),
     ],
 )
 def test_outputs_for(path, outputs):
@@ -73,7 +79,7 @@ def test_outputs_for(path, outputs):
 
 def test_needed_is_the_union():
     assert ci_changes.needed(["CLAUDE.md", "README.md"]) == TEST
-    assert ci_changes.needed(["CLAUDE.md", "new-folder/x"]) == BOTH
+    assert ci_changes.needed(["CLAUDE.md", "new-folder/x"]) == ALL
     assert ci_changes.needed([]) == NONE
 
 
@@ -81,8 +87,8 @@ def test_a_change_to_the_filter_itself_runs_everything(monkeypatch):
     """The run uses the PR's own RULES, so even one that skips everything mustn't skip its tests."""
     monkeypatch.setattr(ci_changes, "RULES", (("*", ()),))
     assert ci_changes.needed(["x.py"]) == NONE
-    assert ci_changes.needed(["tools/ci_changes.py"]) == BOTH
-    assert ci_changes.needed([".github/workflows/checks.yml", "CLAUDE.md"]) == BOTH
+    assert ci_changes.needed(["tools/ci_changes.py"]) == ALL
+    assert ci_changes.needed([".github/workflows/checks.yml", "CLAUDE.md"]) == ALL
 
 
 def test_no_test_reads_a_path_that_skips_the_tests():
@@ -166,17 +172,33 @@ def outputs(result):
 
 def test_a_docs_only_pull_request_runs_nothing(repo):
     clone = merge_commit(repo, lambda r: write(r, "CLAUDE.md", "more notes\n"))
-    assert outputs(run_step(clone)) == "lint=false\ntest=false\n"
+    assert outputs(run_step(clone)) == "lint=false\ntest=false\nrenovate=false\n"
 
 
 def test_a_readme_change_runs_only_the_tests(repo):
     clone = merge_commit(repo, lambda r: write(r, "README.md", "Picard 3.0.5\n"))
-    assert outputs(run_step(clone)) == "lint=false\ntest=true\n"
+    assert outputs(run_step(clone)) == "lint=false\ntest=true\nrenovate=false\n"
+
+
+def test_a_renovate_json_change_runs_the_tests_and_the_validator(repo):
+    clone = merge_commit(repo, lambda r: write(r, "renovate.json", "{}\n"))
+    assert outputs(run_step(clone)) == "lint=false\ntest=true\nrenovate=true\n"
+
+
+def test_a_validator_bump_runs_only_the_validator(repo):
+    def bump(r):
+        write(r, ".github/renovate-validator/package.json", "{}\n")
+        write(
+            r, ".github/renovate-validator/pnpm-lock.yaml", "lockfileVersion: '9.0'\n"
+        )
+
+    clone = merge_commit(repo, bump)
+    assert outputs(run_step(clone)) == "lint=false\ntest=false\nrenovate=true\n"
 
 
 def test_a_non_ascii_path_is_matched_unquoted(repo):
     clone = merge_commit(repo, lambda r: write(r, "tagger-scripts/café.ptsp", "x\n"))
-    assert outputs(run_step(clone)) == "lint=false\ntest=true\n"
+    assert outputs(run_step(clone)) == "lint=false\ntest=true\nrenovate=false\n"
 
 
 def test_moving_code_into_a_docs_path_still_runs_its_jobs(repo):
@@ -184,11 +206,17 @@ def test_moving_code_into_a_docs_path_still_runs_its_jobs(repo):
         (r / ".claude" / "skills").mkdir(parents=True)
         git(r, "mv", "tools/x.py", ".claude/skills/x.md")
 
-    assert outputs(run_step(merge_commit(repo, move))) == "lint=true\ntest=true\n"
+    assert (
+        outputs(run_step(merge_commit(repo, move)))
+        == "lint=true\ntest=true\nrenovate=false\n"
+    )
 
 
 def test_any_other_event_runs_everything_without_git(tmp_path):
-    assert outputs(run_step(tmp_path, event="push")) == "lint=true\ntest=true\n"
+    assert (
+        outputs(run_step(tmp_path, event="push"))
+        == "lint=true\ntest=true\nrenovate=true\n"
+    )
 
 
 def test_a_depth_1_checkout_fails_the_step(repo, tmp_path):
@@ -235,6 +263,7 @@ def test_each_job_runs_only_when_its_output_says_so():
         "lint": "needs.changes.outputs.lint == 'true'",
         "test": "needs.changes.outputs.test == 'true'",
         "test-windows": "needs.changes.outputs.test == 'true'",
+        "renovate-config": "needs.changes.outputs.renovate == 'true'",
     }
 
 
@@ -246,6 +275,36 @@ def test_the_jobs_run_tasks_that_mise_toml_defines():
     named = {task for run in runs for task in re.findall(r"\bmise run ([\w-]+)", run)}
     assert named == {"lint", "test", "typecheck"}
     assert named <= set(tasks)
+
+
+def test_a_piped_step_runs_in_bash_so_pipefail_keeps_its_exit_code():
+    """Without shell:, a step runs as bash -e with no pipefail: `cmd | tee` takes tee's status."""
+    for name, job in JOBS.items():
+        for step in job["steps"]:
+            if "|" in re.sub(r"\|\|", "", step.get("run", "")):
+                assert step.get("shell") == "bash", f"{name}: {step['run']}"
+
+
+def test_the_validator_installs_from_its_own_lockfile_and_fails_without_re2():
+    """Only checks.yml: the folder's own files skip the tests (ci_changes RULES), and the job
+    itself fails when they break (--frozen-lockfile, mise --locked, the RE2 check)."""
+    steps = JOBS["renovate-config"]["steps"]
+    mise = next(s for s in steps if s.get("uses", "").startswith("jdx/mise-action@"))
+    folder = mise["with"]["working_directory"]
+    assert folder == ".github/renovate-validator"
+    runs = [s.get("run", "") for s in steps]
+    install = runs.index(f"pnpm install --frozen-lockfile --dir {folder}")
+    [validate] = [i for i, r in enumerate(runs) if "renovate-config-validator" in r]
+    assert runs[validate].startswith(
+        f"{folder}/node_modules/.bin/renovate-config-validator --strict 2>&1"
+    )
+    log = re.search(r'tee "(\S+)"$', runs[validate])
+    assert log, runs[validate]
+    # grep exits 1 only when it read the log and found no warning; 2 (no log) must fail too.
+    re2 = runs.index(
+        f'rc=0; grep -F \'RE2 not usable\' "{log[1]}" || rc=$?; test "$rc" -eq 1'
+    )
+    assert install < validate < re2
 
 
 def test_the_gate_needs_every_job_and_always_runs():
