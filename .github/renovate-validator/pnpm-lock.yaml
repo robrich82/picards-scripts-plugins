@@ -147,15 +147,6 @@ packages:
   '@cdktf/hcl2json@0.21.0':
     resolution: {integrity: sha512-cwX3i/mSJI/cRrtqwEPRfawB7pXgNioriSlkvou8LWiCrrcDe9ZtTbAbu8W1tEJQpe1pnX9VEgpzf/BbM7xF8Q==}
 
-  '@containerbase/base@15.1.26':
-    resolution: {integrity: sha512-q/Z0UNhZJbfY6dTTxzRL3Uy2JhkhcmPelN/PthGiyYDDC2KHObvwoHpWUpIOn2LPhb6/r+gfw5p8IroNmQ1i3w==}
-    engines: {node: '>=24.10.0'}
-    peerDependencies:
-      zod: ^4.0.0
-    peerDependenciesMeta:
-      zod:
-        optional: true
-
   '@containerbase/base@15.1.28':
     resolution: {integrity: sha512-7FDQbjqVZb9qyMEfDa35G6b6eMcIsrAPILLS67iNIwseLY50o9bZm6zyvtm+oPww4cw7ev1/zeCdhRlyLArSEA==}
     engines: {node: '>=24.10.0'}
@@ -2632,12 +2623,6 @@ snapshots:
   '@cdktf/hcl2json@0.21.0':
     dependencies:
       fs-extra: 11.3.0
-
-  '@containerbase/base@15.1.26(zod@4.6.7)':
-    dependencies:
-      semver: 7.8.6
-    optionalDependencies:
-      zod: 4.6.7
 
   '@containerbase/base@15.1.28(zod@4.6.7)':
     dependencies:
