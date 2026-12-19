@@ -71,7 +71,7 @@ coverage = [{ name = "coverage", specifier = "==7.18.0" }]
 dev = [
     { name = "ruff", specifier = "==0.17.7" },
     { name = "ty", specifier = "==1.5.0" },
-    { name = "vermin", specifier = "==1.9.2" },
+    { name = "vermin", specifier = "==1.9.3" },
 ]
 
 [[package]]
@@ -126,9 +126,9 @@ wheels = [
 
 [[package]]
 name = "vermin"
-version = "1.9.2"
+version = "1.9.3"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/3f/e2/ec751ab6385d29be7a8d7a54379fa7d3267440c55dde0f265a0730417027/vermin-1.9.2.tar.gz", hash = "sha256:ba4e01ab817c6baadf5f057bd6ea691e1147bcaf00c1ac8db54df0e25c6d2c6d", size = 223209, upload-time = "2026-10-19T18:59:36.454Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/28/5c/bf551b0f7fa891764451443aa69eec3d41b3db8d2db8d80973ac19a33b3e/vermin-1.9.3.tar.gz", hash = "sha256:ea3e7aab97a77544d416d64bf3827950ef88d74c288736fdf366a87190874b43", size = 227815, upload-time = "2026-12-17T06:57:14.512Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/11/c5/def1f1b124f67d085e219b99c6da4274b569d750558535ef373979fafa26/vermin-1.9.2-py3-none-any.whl", hash = "sha256:3e3e95d937f7d165eb928e0c268dfec466ccc40e9e1ce825e5d6e5aa027b6f30", size = 107769, upload-time = "2026-10-19T18:59:34.861Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/9a/d52b6fba4a61b58d9de2c4ab4b199fc8986b081f1f1455870d9f2a075322/vermin-1.9.3-py3-none-any.whl", hash = "sha256:b51a0e827f7e693c7423272ecaee2cbd726e84a1d69e9337a4e53bd98ad9a0ec", size = 109464, upload-time = "2026-12-17T06:57:13.361Z" },
 ]

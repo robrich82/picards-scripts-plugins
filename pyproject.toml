@@ -11,7 +11,7 @@ coverage = [
 dev = [
     "ruff==0.17.7",
     "ty==1.5.0",
-    "vermin==1.9.2",
+    "vermin==1.9.3",
 ]
 
 [tool.uv]
