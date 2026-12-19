@@ -118,6 +118,8 @@ jobs:
           cache: false # a restored tool cache isn't checked against mise.lock
           working_directory: .github/renovate-validator # its mise.toml adds Node and pnpm
       - run: pnpm install --frozen-lockfile --dir .github/renovate-validator
+      # The validator accepts JSON5, so check renovate.json is strict JSON first.
+      - run: jq empty renovate.json
       # shell: bash adds pipefail, so tee can't hide the validator's exit code.
       - shell: bash
         run: .github/renovate-validator/node_modules/.bin/renovate-config-validator --strict 2>&1 | tee "$RUNNER_TEMP/validator.log"
