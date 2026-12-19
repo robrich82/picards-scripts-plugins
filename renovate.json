@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:best-practices"
   ],
   "minimumReleaseAge": "1 day",
   "prConcurrentLimit": 20,
@@ -33,6 +33,11 @@
     }
   ],
   "packageRules": [
+    {
+      "description": "config:best-practices holds npm updates for 3 days, overriding the top-level minimumReleaseAge; keep npm at 1 day like everything else.",
+      "matchDatasources": ["npm"],
+      "minimumReleaseAge": "1 day"
+    },
     {
       "description": "requires-python pins the test venv's Python (see tools/run_tests.py); bump it by hand, not with Renovate.",
       "matchDepTypes": ["requires-python"],
