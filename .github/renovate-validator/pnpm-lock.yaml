@@ -810,8 +810,8 @@ packages:
     resolution: {integrity: sha512-gk/Z852D2Wtb//0I+kRFNKKE9dIIVirjoqPoA1wJU+XePVXZfGeBpk45+A1rKO4Q43prqWBNY/MiIeRLbPWUaA==}
     engines: {node: '>=4.0.0'}
 
-  core-js-pure@3.51.0:
-    resolution: {integrity: sha512-NE4SFDJ+qzQeqHG2vVSNwopzS6zZNPYJ5kinIqs+OofTqGzOmICgT89E/yvS9XY7rwb3eU1utWXTJ9nVFqv74A==}
+  core-js-pure@3.52.0:
+    resolution: {integrity: sha512-X6SB0nPr4k21i2We4CaWdbFdLHGqhSqc9OI/ZjwAgswEaTZgEJt7Jy3KmmXCWsrA0B8C5NWr/4Z958YwdJzfFg==}
 
   croner@11.1.0:
     resolution: {integrity: sha512-M22AqGQpnUb35pzV2lu0VNH4M0DzUrcqzkI71K8u6OtbVmkIWH4Jkb+2jwqi1kAooaNezm5AbErJizspj6k4qw==}
@@ -2502,7 +2502,7 @@ snapshots:
 
   '@babel/runtime-corejs3@7.29.20':
     dependencies:
-      core-js-pure: 3.51.0
+      core-js-pure: 3.52.0
 
   '@baszalmstra/rattler@0.2.1': {}
 
@@ -3212,7 +3212,7 @@ snapshots:
 
   common-tags@1.8.2: {}
 
-  core-js-pure@3.51.0: {}
+  core-js-pure@3.52.0: {}
 
   croner@11.1.0: {}
 
